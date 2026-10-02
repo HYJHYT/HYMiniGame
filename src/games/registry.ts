@@ -1,0 +1,79 @@
+import { defineAsyncComponent, type Component } from "vue";
+export interface Game {
+  id: string;
+  name: string;
+  en: string;
+  category: string;
+  players: string;
+  description: string;
+  rule: string;
+  color: string;
+  art: string;
+  component: Component;
+  props?: Record<string, unknown>;
+}
+// 统一注册游戏；组件按需加载，新增游戏无需修改大厅。
+export const games: Game[] = [
+  {
+    id: "snake",
+    name: "贪吃蛇",
+    en: "SNAKE",
+    category: "街机",
+    players: "单人",
+    description: "再吃一口，就打破自己的纪录。",
+    rule: "方向键 / WASD 或屏幕按钮移动。吃到食物加 10 分，撞墙或碰到身体结束；空格暂停。",
+    color: "mint",
+    art: "snake",
+    component: defineAsyncComponent(() => import("./snake/Snake.vue")),
+  },
+  {
+    id: "gomoku",
+    name: "五子棋",
+    en: "GOMOKU",
+    category: "棋盘",
+    players: "双人",
+    description: "方寸之间，藏着你的下一步。",
+    rule: "两人在同一设备轮流落子，黑棋先手。横、竖或斜线连成至少五子即胜；采用自由规则，无禁手。",
+    color: "sand",
+    art: "gomoku",
+    component: defineAsyncComponent(() => import("./line/LineGame.vue")),
+    props: { size: 15, target: 5 },
+  },
+  {
+    id: "go",
+    name: "围棋",
+    en: "GO",
+    category: "棋盘",
+    players: "双人",
+    description: "从一颗棋子，开始一场布局。",
+    rule: "9 路双人围棋：黑先白后，支持提子、禁自杀与简单劫。连续两次停一手结束。双方可点击死子整块标记后计分；数子法，白贴 7.5 目，共活区域请保留中立。",
+    color: "lavender",
+    art: "go",
+    component: defineAsyncComponent(() => import("./go/GoGame.vue")),
+  },
+  {
+    id: "memory",
+    name: "记忆翻牌",
+    en: "MATCH PAIRS",
+    category: "益智",
+    players: "单人",
+    description: "翻开小惊喜，也唤醒好记性。",
+    rule: "每次翻开两张牌，相同则配对成功。找齐 8 对即完成，尝试用更少的步数通关。",
+    color: "peach",
+    art: "memory",
+    component: defineAsyncComponent(() => import("./memory/Memory.vue")),
+  },
+  {
+    id: "tic",
+    name: "井字棋",
+    en: "TIC TAC TOE",
+    category: "益智",
+    players: "双人",
+    description: "简单三步？可没那么简单。",
+    rule: "两人在同一设备轮流落子，X 先手，横、竖或斜线连成三子即胜。",
+    color: "blue",
+    art: "tic",
+    component: defineAsyncComponent(() => import("./line/LineGame.vue")),
+    props: { size: 3, target: 3 },
+  },
+];
