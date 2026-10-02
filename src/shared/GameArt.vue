@@ -16,6 +16,14 @@ defineProps<{ type: string }>();
         >{{ v }}</span
       >
     </div>
+    <div v-else-if="type === 'reversi'" class="art-reversi">
+      <span v-for="n in 16" :key="n"
+        ><i
+          v-if="[6, 7, 10, 11].includes(n)"
+          :class="{ light: [6, 11].includes(n) }"
+        ></i
+      ></span>
+    </div>
     <div v-else class="art-grid">
       <span v-for="n in 25" :key="n"
         ><i
@@ -36,3 +44,33 @@ defineProps<{ type: string }>();
     </div>
   </div>
 </template>
+
+<style scoped>
+.art-reversi {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  width: 126px;
+  height: 126px;
+  padding: 5px;
+  border-radius: 7px;
+  background: #4f7355;
+  transform: rotate(-9deg);
+  box-shadow: 3px 6px 10px #304c3020;
+}
+.art-reversi span {
+  display: grid;
+  place-items: center;
+  border: 1px solid #709274;
+  background: #86a281;
+}
+.art-reversi i {
+  width: 23px;
+  height: 23px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 25%, #626359, #263b30);
+  box-shadow: 1px 2px 3px #38472b55;
+}
+.art-reversi i.light {
+  background: radial-gradient(circle at 35% 25%, #fff, #e7e5d9);
+}
+</style>

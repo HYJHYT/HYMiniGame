@@ -15,6 +15,18 @@ export interface Game {
 // 统一注册游戏；组件按需加载，新增游戏无需修改大厅。
 export const games: Game[] = [
   {
+    id: "reversi",
+    name: "黑白棋",
+    en: "REVERSI",
+    category: "棋盘",
+    players: "双人",
+    description: "黑白翻转之间，让局势逆转。",
+    rule: "8×8 棋盘，本地双人，黑棋先手。点击提示落点，在横、竖或斜线夹住连续对手棋子即可翻转；每手必须翻子。无合法落点时自动跳过，双方都不能落子时结束，棋子多者获胜，同数为平局。",
+    color: "mint",
+    art: "reversi",
+    component: defineAsyncComponent(() => import("./reversi/Reversi.vue")),
+  },
+  {
     id: "snake",
     name: "贪吃蛇",
     en: "SNAKE",
