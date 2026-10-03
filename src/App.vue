@@ -196,9 +196,11 @@ function clearFilter() {
           <div class="rules-divider"></div>
           <p class="small-note">
             {{
-              active.players === "双人"
-                ? "叫上身边的朋友，在同一台设备上轮流操作。"
-                : "不着急，按照自己的节奏来。纪录仅保存在当前浏览器。"
+              active.id === "reversi"
+                ? "可以与电脑对战，也可以叫上朋友在同一台设备上轮流操作。"
+                : active.players === "双人"
+                  ? "叫上身边的朋友，在同一台设备上轮流操作。"
+                  : "不着急，按照自己的节奏来。纪录仅保存在当前浏览器。"
             }}
           </p>
           <el-button :icon="Collection" @click="home">换个游戏</el-button>
