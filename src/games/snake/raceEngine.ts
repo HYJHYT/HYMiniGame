@@ -1,0 +1,166 @@
+import { equal, foodFor, type Point } from "./engine";
+
+export interface RaceSnake {
+  id: string;
+  name: string;
+  computer: boolean;
+  body: Point[];
+  direction: Point;
+  alive: boolean;
+  score: number;
+}
+export interface RaceConfig {
+  size: number;
+  tickMs: number;
+  durationMs: number;
+  snakes: RaceSnake[];
+  obstacles: Point[];
+}
+export interface RaceState {
+  snakes: RaceSnake[];
+  food: Point | null;
+  result: string;
+}
+export const DEFAULT_RACE: RaceConfig = {
+  size: 20,
+  tickMs: 150,
+  durationMs: 60000,
+  obstacles: [],
+  snakes: [
+    {
+      id: "player",
+      name: "你",
+      computer: false,
+      body: [
+        { x: 4, y: 6 },
+        { x: 3, y: 6 },
+        { x: 2, y: 6 },
+      ],
+      direction: { x: 1, y: 0 },
+      alive: true,
+      score: 0,
+    },
+    {
+      id: "computer-1",
+      name: "电脑 1",
+      computer: true,
+      body: [
+        { x: 15, y: 13 },
+        { x: 16, y: 13 },
+        { x: 17, y: 13 },
+      ],
+      direction: { x: -1, y: 0 },
+      alive: true,
+      score: 0,
+    },
+  ],
+};
+
+// 判定格点是否在棋盘范围内。
+export function inside(point: Point, size: number): boolean {
+  return point.x >= 0 && point.y >= 0 && point.x < size && point.y < size;
+}
+// 限制为正交单位方向，并禁止立即掉头。
+export function validDirection(direction: Point, current: Point): boolean {
+  return (
+    Number.isInteger(direction.x) &&
+    Number.isInteger(direction.y) &&
+    Math.abs(direction.x) + Math.abs(direction.y) === 1 &&
+    !(direction.x === -current.x && direction.y === -current.y)
+  );
+}
+// 生成所有存活蛇与障碍物之外的共享食物。
+function spawnFood(snakes: RaceSnake[], config: RaceConfig): Point | null {
+  const occupied = [...config.obstacles];
+  for (const snake of snakes) if (snake.alive) occupied.push(...snake.body);
+  return foodFor(occupied, config.size);
+}
+// 从关卡配置复制初始状态，配置本身不会被对局修改。
+export function createRace(config: RaceConfig): RaceState {
+  const snakes = structuredClone(config.snakes);
+  return { snakes, food: spawnFood(snakes, config), result: "" };
+}
+// 优先结算玩家死亡和电脑全灭；超时仅比较存活电脑中的最高分。
+export function raceResult(snakes: RaceSnake[], timedOut = false): string {
+  const player = snakes.find((snake) => !snake.computer)!;
+  const computers = snakes.filter((snake) => snake.computer && snake.alive);
+  if (!player.alive) return "你已死亡，本局失败";
+  if (!computers.length) return "电脑蛇全部死亡，你获胜！";
+  if (!timedOut) return "";
+  const best = Math.max(...computers.map((snake) => snake.score));
+  return player.score === best
+    ? "时间到，本局平局"
+    : player.score > best
+      ? "时间到，你得分领先，获胜！"
+      : "时间到，电脑得分领先，本局失败";
+}
+// 同时计算各蛇意图与碰撞，再统一移除死蛇；非进食尾格在本步腾空。
+export function stepRace(
+  state: RaceState,
+  config: RaceConfig,
+  directions: Record<string, Point>,
+): RaceState {
+  if (state.result) return state;
+  const intents = state.snakes
+    .filter((snake) => snake.alive)
+    .map((snake) => {
+      // 仅接受合法转向，并先保留本步参与碰撞的旧身体。
+      const requested = directions[snake.id];
+      const direction =
+        requested && validDirection(requested, snake.direction)
+          ? requested
+          : snake.direction;
+      const head = {
+        x: snake.body[0].x + direction.x,
+        y: snake.body[0].y + direction.y,
+      };
+      const eats = !!state.food && equal(head, state.food);
+      return {
+        snake,
+        direction,
+        head,
+        eats,
+        body: eats ? snake.body : snake.body.slice(0, -1),
+      };
+    });
+  const dead = new Set<string>();
+  for (const intent of intents) {
+    if (
+      !inside(intent.head, config.size) ||
+      config.obstacles.some((p) => equal(p, intent.head))
+    )
+      dead.add(intent.snake.id);
+    for (const other of intents) {
+      if (other.body.some((p) => equal(p, intent.head)))
+        dead.add(intent.snake.id);
+      if (other === intent) continue;
+      if (
+        equal(intent.head, other.head) ||
+        (equal(intent.head, other.snake.body[0]) &&
+          equal(other.head, intent.snake.body[0]))
+      ) {
+        dead.add(intent.snake.id);
+        dead.add(other.snake.id);
+      }
+    }
+  }
+  let eaten = false;
+  const snakes = state.snakes.map((snake) => {
+    // 死亡身体立即清空，分数仍保留以便展示最终结果。
+    const intent = intents.find((item) => item.snake.id === snake.id);
+    if (!intent) return snake;
+    if (dead.has(snake.id)) return { ...snake, alive: false, body: [] };
+    if (intent.eats) eaten = true;
+    return {
+      ...snake,
+      direction: intent.direction,
+      body: [intent.head, ...intent.body],
+      score: snake.score + (intent.eats ? 10 : 0),
+    };
+  });
+  return {
+    snakes,
+    food: eaten ? spawnFood(snakes, config) : state.food,
+    result: raceResult(snakes),
+  };
+}

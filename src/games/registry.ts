@@ -33,7 +33,7 @@ export const games: Game[] = [
     category: "街机",
     players: "单人",
     description: "再吃一口，就打破自己的纪录。",
-    rule: "方向键 / WASD 或屏幕按钮移动。吃到食物加 10 分，撞墙或碰到身体结束；空格暂停。",
+    rule: "支持单人模式与同盘人机竞赛。方向键 / WASD 或屏幕按钮移动，空格暂停。吃食物加 10 分；撞墙、自己或其他蛇身死亡，头碰头或交换头部位置双方死亡，死蛇身体立即消失。竞赛中玩家死亡判负（同时死亡也判负），电脑全灭判胜；60 秒到时与存活电脑最高分比较，同分为平局。",
     color: "mint",
     art: "snake",
     component: defineAsyncComponent(() => import("./snake/Snake.vue")),
