@@ -196,7 +196,7 @@ function clearFilter() {
           <div class="rules-divider"></div>
           <p class="small-note">
             {{
-              active.id === "reversi"
+              active.players === "单人 / 双人"
                 ? "可以与电脑对战，也可以叫上朋友在同一台设备上轮流操作。"
                 : active.players === "双人"
                   ? "叫上身边的朋友，在同一台设备上轮流操作。"

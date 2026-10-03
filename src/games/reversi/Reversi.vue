@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, onUnmounted } from "vue";
-import { ElRadioGroup, ElRadioButton } from "element-plus";
+import { computed, ref } from "vue";
+import BattleMode from "../../shared/BattleMode.vue";
+import { useComputerTurn } from "../../shared/useComputerTurn";
 import { chooseMove } from "./ai";
 import {
   SIZE,
@@ -17,10 +18,17 @@ const last = ref(-1);
 const finished = ref(false);
 const notice = ref("");
 const mode = ref("computer");
-let computerTimer: ReturnType<typeof setTimeout> | undefined;
 // 电脑执白；电脑回合立即锁定玩家输入，不依赖计时器是否已经启动。
 const computerTurn = computed(
   () => mode.value === "computer" && player.value === 2 && !finished.value,
+);
+// 读取电脑回合状态供公共调度器核对。
+function isComputerTurn(): boolean {
+  return computerTurn.value;
+}
+const { schedule: scheduleComputer, cancel: cancelComputer } = useComputerTurn(
+  isComputerTurn,
+  computerMove,
 );
 // 计算当前可落子位置，终局后清空提示。
 const moves = computed(() =>
@@ -72,22 +80,11 @@ function play(index: number): void {
   if (computerTurn.value) return;
   applyMove(index);
 }
-// 清理待执行的电脑操作，避免旧棋局的任务影响新棋局。
-function cancelComputer(): void {
-  clearTimeout(computerTimer);
-  computerTimer = undefined;
-}
 // 延迟结束后重新核对回合，通过统一入口落子并自动衔接连续电脑回合。
 function computerMove(): void {
-  computerTimer = undefined;
   if (!computerTurn.value) return;
   const index = chooseMove(board.value, player.value);
   if (index !== null) applyMove(index);
-}
-// 给玩家短暂观察时间；跳过玩家回合后仍会继续安排电脑落子。
-function scheduleComputer(): void {
-  cancelComputer();
-  if (computerTurn.value) computerTimer = setTimeout(computerMove, 450);
 }
 // 恢复开局与所有显示状态。
 function reset(): void {
@@ -98,18 +95,10 @@ function reset(): void {
   finished.value = false;
   notice.value = "";
 }
-// 离开游戏时销毁所有尚未执行的电脑操作。
-onUnmounted(cancelComputer);
 </script>
 
 <template>
-  <div class="reversi-mode">
-    <el-radio-group v-model="mode" aria-label="对战模式" @change="reset">
-      <el-radio-button value="computer">人机对战</el-radio-button>
-      <el-radio-button value="local">双人对战</el-radio-button>
-    </el-radio-group>
-    <span>切换模式将重新开局</span>
-  </div>
+  <BattleMode v-model="mode" @change="reset" />
   <div class="game-status">
     <strong aria-live="polite">{{ status }}</strong>
     <el-button @click="reset">重新开始</el-button>
@@ -153,17 +142,6 @@ onUnmounted(cancelComputer);
 </template>
 
 <style scoped>
-.reversi-mode {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 22px;
-}
-.reversi-mode > span {
-  color: #829078;
-  font-size: 11px;
-}
 .reversi-score {
   display: flex;
   justify-content: center;
