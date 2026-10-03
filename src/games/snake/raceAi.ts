@@ -66,6 +66,21 @@ export function chooseRaceDirection(
   }
   let best = -Infinity,
     chosen = snake.direction;
+  const player = state.snakes.find((other) => !other.computer && other.alive);
+  let target: Point | null = null;
+  if (config.computerStrategy === "intercept" && player) {
+    // 根据公开蛇头朝向预测前方，不读取尚未执行的玩家输入；不同电脑错开目标。
+    const lead = 2 + (state.snakes.indexOf(snake) % 3);
+    const predicted = {
+      x: player.body[0].x + player.direction.x * lead,
+      y: player.body[0].y + player.direction.y * lead,
+    };
+    if (
+      inside(predicted, config.size) &&
+      !blocked.has(key(predicted, config.size))
+    )
+      target = predicted;
+  }
   for (const direction of DIRECTIONS) {
     if (!validDirection(direction, snake.direction)) continue;
     const head = {
@@ -75,11 +90,16 @@ export function chooseRaceDirection(
     if (!inside(head, config.size) || blocked.has(key(head, config.size)))
       continue;
     const route = search(head, blocked, state.food, config.size);
-    const score =
+    let score =
       (danger.has(key(head, config.size)) ? -10000 : 0) +
       (route.space < snake.body.length + 2 ? -2000 : 0) +
       Math.min(route.space, 40) -
       (Number.isFinite(route.distance) ? route.distance * 5 : 500);
+    if (target) {
+      const pursuit = search(head, blocked, target, config.size);
+      if (Number.isFinite(pursuit.distance))
+        score += 300 - pursuit.distance * 15;
+    }
     if (score > best) {
       best = score;
       chosen = direction;

@@ -1,16 +1,34 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, onUnmounted } from "vue";
+import { computed, shallowReactive, ref, onMounted, onUnmounted } from "vue";
 import {
-  DEFAULT_RACE,
   createRace,
   stepRace,
   raceResult,
   validDirection,
+  raceWon,
 } from "./raceEngine";
 import { chooseRaceDirection } from "./raceAi";
 import { createRaceClock, nextRaceEvent } from "./raceClock";
 import type { Point } from "./engine";
-const config = DEFAULT_RACE;
+import {
+  LEVEL_COUNT,
+  createLevel,
+  readCompleted,
+  completeLevel,
+} from "./levels";
+const completed = ref(readCompleted());
+const level = ref(Math.min(completed.value + 1, LEVEL_COUNT));
+const config = shallowReactive(createLevel(level.value));
+// 仅真正完成胜利的对局显示下一关入口。
+const won = computed(
+  () =>
+    status.value === "done" &&
+    raceWon(state.value.snakes, elapsed.value >= config.durationMs),
+);
+// 障碍格索引在每次重新生成地图时更新。
+const obstacles = computed(
+  () => new Set(config.obstacles.map((p) => p.y * config.size + p.x)),
+);
 const state = ref(createRace(config));
 const status = ref<"ready" | "running" | "paused" | "done">("ready");
 const elapsed = ref(0),
@@ -69,15 +87,38 @@ function frame(): void {
       ...state.value,
       result: raceResult(state.value.snakes, true),
     };
-  if (state.value.result) status.value = "done";
+  if (state.value.result) {
+    status.value = "done";
+    completed.value = completeLevel(
+      completed.value,
+      level.value,
+      raceWon(state.value.snakes, elapsed.value >= config.durationMs),
+    );
+  }
 }
-// 重开清除计时与输入，不修改关卡配置。
+// 重试时重新生成障碍布局，并清除计时与输入。
 function reset(): void {
+  Object.assign(config, createLevel(level.value, config.obstacles));
   state.value = createRace(config);
   status.value = "ready";
   elapsed.value = 0;
   clock = createRaceClock(config);
   next.value = { ...config.snakes[0].direction };
+}
+// 只允许进入已解锁关卡，切换后生成新地图并等待开始。
+function selectLevel(value: number): void {
+  if (
+    value < 1 ||
+    value > Math.min(completed.value + 1, LEVEL_COUNT) ||
+    status.value === "running"
+  )
+    return;
+  level.value = value;
+  reset();
+}
+// 胜利后进入下一关，第十关通关后保留重试入口。
+function nextLevel(): void {
+  if (won.value && level.value < LEVEL_COUNT) selectLevel(level.value + 1);
 }
 // 暂停前同步已经经过的比赛时间，恢复时重新记录时间基准。
 function toggle(): void {
@@ -130,9 +171,30 @@ onUnmounted(() => {
 });
 </script>
 <template>
+  <div class="level-picker" role="group" aria-label="选择关卡">
+    <el-button
+      v-for="n in LEVEL_COUNT"
+      :key="n"
+      :type="n === level ? 'primary' : 'default'"
+      :disabled="
+        n > Math.min(completed + 1, LEVEL_COUNT) || status === 'running'
+      "
+      :aria-label="`第 ${n} 关${n > completed + 1 ? '，未解锁' : ''}`"
+      @click="selectLevel(n)"
+      >{{ n }}{{ n <= completed ? " ✓" : "" }}</el-button
+    >
+  </div>
+  <p class="level-info">
+    第 {{ level }} / {{ LEVEL_COUNT }} 关 · {{ config.obstacles.length }} 格障碍
+    · {{ config.snakes.length - 1 }} 条电脑蛇<span v-if="level === 10">
+      · 电脑围堵</span
+    ><br />每次重试重新生成障碍<span v-if="completed === 10">
+      · 十关已全部通关！</span
+    >
+  </p>
   <div class="game-status">
     <strong
-      >同盘竞赛
+      >同盘闯关
       <span class="muted"
         >剩余 <span data-testid="race-seconds">{{ seconds }}</span> 秒</span
       ></strong
@@ -161,6 +223,7 @@ onUnmounted(() => {
         body: cells.has(i - 1),
         head: cells.get(i - 1)?.head,
         computer: cells.get(i - 1)?.computer,
+        obstacle: obstacles.has(i - 1),
         food: state.food && i - 1 === state.food.y * config.size + state.food.x,
       }"
     ></span>
@@ -179,11 +242,18 @@ onUnmounted(() => {
             .join(" · ")
         }}
       </p>
+      <el-button
+        v-if="won && level < LEVEL_COUNT"
+        type="primary"
+        @click="nextLevel"
+        >下一关</el-button
+      >
+      <p v-if="won && level === LEVEL_COUNT">恭喜，十关全部通关！</p>
       <el-button type="primary" @click="toggle">{{
         status === "paused"
           ? "继续比赛"
           : status === "done"
-            ? "再来一局"
+            ? "重试本关"
             : "开始比赛"
       }}</el-button>
     </div>
@@ -205,6 +275,35 @@ onUnmounted(() => {
   </p>
 </template>
 <style scoped>
+.level-picker {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 7px;
+  margin-bottom: 10px;
+}
+.level-picker .el-button {
+  margin: 0;
+  padding: 8px 5px;
+  min-width: 0;
+}
+.level-info {
+  font-size: 12px;
+  line-height: 1.8;
+  color: #718368;
+  text-align: center;
+  margin: 0 0 18px;
+}
+.race-board > span.obstacle {
+  background: repeating-linear-gradient(
+    135deg,
+    #6b7169,
+    #6b7169 3px,
+    #82877e 3px,
+    #82877e 6px
+  );
+  border: 1px solid #515a4f;
+  border-radius: 2px;
+}
 .race-scores {
   display: flex;
   justify-content: center;

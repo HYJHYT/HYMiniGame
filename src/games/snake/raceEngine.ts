@@ -17,6 +17,8 @@ export interface RaceConfig {
   durationMs: number;
   snakes: RaceSnake[];
   obstacles: Point[];
+  // 第十关改用基于可见位置的围堵策略，其他关卡优先抢食。
+  computerStrategy?: "food" | "intercept";
 }
 export interface RaceState {
   snakes: RaceSnake[];
@@ -82,6 +84,16 @@ function spawnFood(snakes: RaceSnake[], config: RaceConfig): Point | null {
 export function createRace(config: RaceConfig): RaceState {
   const snakes = structuredClone(config.snakes);
   return { snakes, food: spawnFood(snakes, config), result: "" };
+}
+// 用结构化局面判定胜利，关卡解锁不依赖结果提示文字。
+export function raceWon(snakes: RaceSnake[], timedOut: boolean): boolean {
+  const player = snakes.find((snake) => !snake.computer);
+  if (!player?.alive) return false;
+  const others = snakes.filter((snake) => snake.computer && snake.alive);
+  return (
+    !others.length ||
+    (timedOut && player.score > Math.max(...others.map((snake) => snake.score)))
+  );
 }
 // 优先结算玩家死亡和电脑全灭；超时仅比较存活电脑中的最高分。
 export function raceResult(snakes: RaceSnake[], timedOut = false): string {
