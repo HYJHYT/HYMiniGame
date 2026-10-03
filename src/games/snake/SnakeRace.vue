@@ -8,6 +8,7 @@ import {
   validDirection,
 } from "./raceEngine";
 import { chooseRaceDirection } from "./raceAi";
+import { createRaceClock, nextRaceEvent } from "./raceClock";
 import type { Point } from "./engine";
 const config = DEFAULT_RACE;
 const state = ref(createRace(config));
@@ -15,8 +16,8 @@ const status = ref<"ready" | "running" | "paused" | "done">("ready");
 const elapsed = ref(0),
   next = ref<Point>({ ...config.snakes[0].direction });
 let timer: ReturnType<typeof setInterval> | undefined;
-let lastTime = 0,
-  accumulator = 0;
+let lastTime = 0;
+let clock = createRaceClock(config);
 // 显示剩余整秒，不把暂停时间计入比赛。
 const seconds = computed(() =>
   Math.max(0, Math.ceil((config.durationMs - elapsed.value) / 1000)),
@@ -45,23 +46,23 @@ function turn(x: number, y: number): void {
   if (player.alive && validDirection({ x, y }, player.direction))
     next.value = { x, y };
 }
-// 固定步长推进所有蛇，死亡结算优先于超时结算。
+// 按独立移动期限顺序推进双方，同一时刻的移动统一判碰撞。
 function frame(): void {
   if (status.value !== "running") return;
   const now = performance.now(),
     delta = Math.min(now - lastTime, config.durationMs - elapsed.value);
   lastTime = now;
   elapsed.value += delta;
-  accumulator += delta;
-  while (accumulator >= config.tickMs && !state.value.result) {
-    accumulator -= config.tickMs;
+  while (!state.value.result) {
+    const movingIds = nextRaceEvent(clock, state.value.snakes, elapsed.value);
+    if (!movingIds) break;
     const directions: Record<string, Point> = {};
     for (const snake of state.value.snakes)
-      if (snake.alive)
+      if (snake.alive && movingIds.has(snake.id))
         directions[snake.id] = snake.computer
           ? chooseRaceDirection(state.value, snake, config)
           : next.value;
-    state.value = stepRace(state.value, config, directions);
+    state.value = stepRace(state.value, config, directions, movingIds);
   }
   if (!state.value.result && elapsed.value >= config.durationMs)
     state.value = {
@@ -75,7 +76,7 @@ function reset(): void {
   state.value = createRace(config);
   status.value = "ready";
   elapsed.value = 0;
-  accumulator = 0;
+  clock = createRaceClock(config);
   next.value = { ...config.snakes[0].direction };
 }
 // 暂停前同步已经经过的比赛时间，恢复时重新记录时间基准。
@@ -198,6 +199,8 @@ onUnmounted(() => {
     ><el-button aria-label="向右" @click="turn(1, 0)">→</el-button>
   </div>
   <p class="game-note">
+    电脑速度为你的
+    {{ Math.round((config.tickMs / config.computerTickMs) * 100) }}%<br />
     方向键 / WASD 移动 · 空格暂停 · 吃食物 +10 分<br />玩家死亡判负，电脑全灭判胜；同时死亡玩家判负。<br />超时比较存活蛇得分，同分为平局；死亡蛇身立即消失。
   </p>
 </template>

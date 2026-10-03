@@ -12,6 +12,8 @@ export interface RaceSnake {
 export interface RaceConfig {
   size: number;
   tickMs: number;
+  // 电脑每格间隔独立配置；187.5ms 对应玩家 150ms 的 80% 速度。
+  computerTickMs: number;
   durationMs: number;
   snakes: RaceSnake[];
   obstacles: Point[];
@@ -24,6 +26,7 @@ export interface RaceState {
 export const DEFAULT_RACE: RaceConfig = {
   size: 20,
   tickMs: 150,
+  computerTickMs: 187.5,
   durationMs: 60000,
   obstacles: [],
   snakes: [
@@ -94,11 +97,12 @@ export function raceResult(snakes: RaceSnake[], timedOut = false): string {
       ? "时间到，你得分领先，获胜！"
       : "时间到，电脑得分领先，本局失败";
 }
-// 同时计算各蛇意图与碰撞，再统一移除死蛇；非进食尾格在本步腾空。
+// 同一时刻到期的蛇同时移动；未到期的蛇保留完整身体参与碰撞。
 export function stepRace(
   state: RaceState,
   config: RaceConfig,
   directions: Record<string, Point>,
+  movingIds?: ReadonlySet<string>,
 ): RaceState {
   if (state.result) return state;
   const intents = state.snakes
@@ -106,25 +110,28 @@ export function stepRace(
     .map((snake) => {
       // 仅接受合法转向，并先保留本步参与碰撞的旧身体。
       const requested = directions[snake.id];
+      const moving = !movingIds || movingIds.has(snake.id);
       const direction =
-        requested && validDirection(requested, snake.direction)
+        moving && requested && validDirection(requested, snake.direction)
           ? requested
           : snake.direction;
       const head = {
-        x: snake.body[0].x + direction.x,
-        y: snake.body[0].y + direction.y,
+        x: snake.body[0].x + (moving ? direction.x : 0),
+        y: snake.body[0].y + (moving ? direction.y : 0),
       };
-      const eats = !!state.food && equal(head, state.food);
+      const eats = moving && !!state.food && equal(head, state.food);
       return {
         snake,
+        moving,
         direction,
         head,
         eats,
-        body: eats ? snake.body : snake.body.slice(0, -1),
+        body: !moving || eats ? snake.body : snake.body.slice(0, -1),
       };
     });
   const dead = new Set<string>();
   for (const intent of intents) {
+    if (!intent.moving) continue;
     if (
       !inside(intent.head, config.size) ||
       config.obstacles.some((p) => equal(p, intent.head))
@@ -150,6 +157,7 @@ export function stepRace(
     const intent = intents.find((item) => item.snake.id === snake.id);
     if (!intent) return snake;
     if (dead.has(snake.id)) return { ...snake, alive: false, body: [] };
+    if (!intent.moving) return snake;
     if (intent.eats) eaten = true;
     return {
       ...snake,
