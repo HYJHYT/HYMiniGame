@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { ref, shallowRef, computed } from "vue";
+import BattleMode from "../../shared/BattleMode.vue";
+import { useWorkerTurn } from "../../shared/useWorkerTurn";
+import type { ChessChoice } from "./ai";
 import {
   Chess,
   GLYPHS,
@@ -15,6 +18,56 @@ const game = shallowRef(new Chess()),
   last = ref<Square[]>([]),
   promotion = ref<{ from: Square; to: Square } | null>(null);
 const choices: PieceSymbol[] = ["q", "r", "b", "n"];
+const mode = ref("computer");
+// 黑方由电脑控制，终局立即解除搜索资格。
+const computerTurn = computed(() => {
+  version.value;
+  return (
+    mode.value === "computer" &&
+    game.value.turn() === "b" &&
+    !game.value.isGameOver()
+  );
+});
+// 读取当前回合供异步结果验证。
+function enabled(): boolean {
+  return computerTurn.value;
+}
+// 传递完整对局历史，保留重复局面信息。
+function payload(): string {
+  return game.value.pgn();
+}
+// 使用构建工具管理独立 Worker 入口。
+function worker(): Worker {
+  return new Worker(new URL("./ai.worker.ts", import.meta.url), {
+    type: "module",
+  });
+}
+// 后台结果再次匹配当前合法着，杜绝过期或异常结果误落子。
+function applyComputer(choice: ChessChoice): void {
+  const legal = game.value
+    .moves({ verbose: true })
+    .find(
+      (m) =>
+        m.from === choice.from &&
+        m.to === choice.to &&
+        m.promotion === choice.promotion,
+    );
+  if (legal) move(legal.from, legal.to, legal.promotion);
+  else fallback();
+}
+// 搜索不可用时保持对局可继续，选取当前第一步合法着。
+function fallback(): void {
+  if (!enabled()) return;
+  const legal = game.value.moves({ verbose: true })[0];
+  if (legal) move(legal.from, legal.to, legal.promotion);
+}
+const { request, cancel, notice } = useWorkerTurn(
+  enabled,
+  payload,
+  worker,
+  applyComputer,
+  fallback,
+);
 // 规则库实例原地更新，版本号用于刷新派生的棋盘及状态。
 const board = computed(() => {
   version.value;
@@ -44,10 +97,11 @@ function move(from: Square, to: Square, promote?: PieceSymbol): void {
   selected.value = null;
   promotion.value = null;
   version.value++;
+  request();
 }
 // 选择己方棋子，合法升变着先等待玩家选后、车、象或马。
 function select(index: number): void {
-  if (done.value || promotion.value) return;
+  if (done.value || promotion.value || computerTurn.value) return;
   const target = square(index),
     piece = game.value.get(target);
   if (piece?.color === game.value.turn()) {
@@ -66,6 +120,8 @@ function promote(kind: PieceSymbol): void {
 }
 // 重新开始同时取消尚未完成的升变选择。
 function reset(): void {
+  cancel();
+  notice.value = "";
   game.value = new Chess();
   version.value++;
   selected.value = null;
@@ -79,9 +135,10 @@ function label(index: number): string {
 }
 </script>
 <template>
+  <BattleMode v-model="mode" @change="reset" />
   <div class="game-status">
     <strong aria-live="polite">{{
-      promotion ? "请选择兵升变的棋子" : message
+      promotion ? "请选择兵升变的棋子" : computerTurn ? "电脑思考中…" : message
     }}</strong
     ><el-button @click="reset">重新开始</el-button>
   </div>
@@ -99,7 +156,7 @@ function label(index: number): string {
     <button
       v-for="(piece, i) in board"
       :key="i"
-      :disabled="done || !!promotion"
+      :disabled="done || !!promotion || computerTurn"
       :aria-label="label(i)"
       :aria-pressed="selected === square(i)"
       :class="{
@@ -121,8 +178,11 @@ function label(index: number): string {
     </button>
   </div>
   <p class="game-note">
-    白方先行 · 本地双人 · 点击棋子查看合法落点<br />支持易位、吃过路兵与升变；三次重复和五十回合自动判和
+    白方先行 ·
+    {{ mode === "computer" ? "你执白，电脑执黑 · 休闲难度" : "本地双人" }} ·
+    点击棋子查看合法落点<br />支持易位、吃过路兵与升变；三次重复和五十回合自动判和
   </p>
+  <p v-if="notice" class="game-note" role="status">{{ notice }}</p>
 </template>
 <style scoped>
 .chess-board {
