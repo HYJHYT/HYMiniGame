@@ -3,7 +3,13 @@ defineProps<{ type: string }>();
 </script>
 <template>
   <div class="game-art" aria-hidden="true">
-    <div v-if="type === 'snake'" class="art-snake">
+    <div v-if="type === 'chess'" class="art-royal">
+      <span>♞</span><span>♔</span>
+    </div>
+    <div v-else-if="type === 'xiangqi'" class="art-xiangqi">
+      <span>将</span><span>帅</span>
+    </div>
+    <div v-else-if="type === 'snake'" class="art-snake">
       <i v-for="n in 8" :key="n"></i><b>●</b>
     </div>
     <div v-else-if="type === 'memory'" class="art-cards">
@@ -50,6 +56,38 @@ defineProps<{ type: string }>();
 </template>
 
 <style scoped>
+.art-royal,
+.art-xiangqi {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  transform: rotate(-9deg);
+}
+.art-royal {
+  font-family: "Segoe UI Symbol", serif;
+  font-size: 80px;
+  color: #375d44;
+}
+.art-royal span:last-child {
+  color: #fffcec;
+  text-shadow: 1px 2px 2px #3a4e39;
+}
+.art-xiangqi span {
+  display: grid;
+  place-items: center;
+  width: 63px;
+  height: 63px;
+  border: 3px solid currentColor;
+  border-radius: 50%;
+  background: #ffe5b7;
+  color: #354639;
+  font: 700 40px serif;
+  box-shadow: 2px 4px 5px #73582930;
+}
+.art-xiangqi span:last-child {
+  color: #ae4636;
+  transform: translateY(20px);
+}
 .art-link {
   display: grid;
   grid-template-columns: 48px 28px 48px;

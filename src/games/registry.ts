@@ -15,6 +15,30 @@ export interface Game {
 // 统一注册游戏；组件按需加载，新增游戏无需修改大厅。
 export const games: Game[] = [
   {
+    id: "chess",
+    name: "国际象棋",
+    en: "CHESS",
+    category: "棋盘",
+    players: "双人",
+    description: "六种棋子，一场步步为营的较量。",
+    rule: "同设备双人对战，白方先手。点击己方棋子查看合法落点，支持将军、将死、逼和、王车易位、吃过路兵，兵到达底线后可选择升变为后、车、象或马。子力不足、三次重复局面和五十回合规则自动判和。",
+    color: "mint",
+    art: "chess",
+    component: defineAsyncComponent(() => import("./chess/ChessGame.vue")),
+  },
+  {
+    id: "xiangqi",
+    name: "中国象棋",
+    en: "XIANGQI",
+    category: "棋盘",
+    players: "双人",
+    description: "楚河汉界，与你过上几招。",
+    rule: "同设备双人对战，红方先手。支持九宫、河界、蹩马腿、塞象眼、炮隔子吃棋、将帅照面和将军判定；必须应将，禁止走入被将军的局面。将死或困毙均判负。首版不裁定长将、长捉及其他竞赛和棋规则。",
+    color: "sand",
+    art: "xiangqi",
+    component: defineAsyncComponent(() => import("./xiangqi/Xiangqi.vue")),
+  },
+  {
     id: "link",
     name: "连连看",
     en: "LINK MATCH",
