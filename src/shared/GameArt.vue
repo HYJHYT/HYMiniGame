@@ -9,6 +9,10 @@ defineProps<{ type: string }>();
     <div v-else-if="type === 'memory'" class="art-cards">
       <span>✦</span><span>🍋</span><span>✦</span><span>🍋</span>
     </div>
+    <div v-else-if="type === 'link'" class="art-link">
+      <span>🍒</span><b>┄┄</b><span>🍒</span><span>🍋</span><b>┄┄</b
+      ><span>🍋</span>
+    </div>
     <div v-else-if="type === 'tic'" class="art-tic">
       <span
         v-for="(v, i) in ['×', '', '○', '', '×', '', '○', '', '×']"
@@ -46,6 +50,28 @@ defineProps<{ type: string }>();
 </template>
 
 <style scoped>
+.art-link {
+  display: grid;
+  grid-template-columns: 48px 28px 48px;
+  align-items: center;
+  gap: 8px 0;
+  transform: rotate(-8deg);
+}
+.art-link span {
+  display: grid;
+  place-items: center;
+  height: 48px;
+  background: #fff9e7;
+  border: 2px solid #fff;
+  border-radius: 8px;
+  font-size: 28px;
+  box-shadow: 2px 3px 4px #80674418;
+}
+.art-link b {
+  color: #b58a4d;
+  text-align: center;
+  font-size: 16px;
+}
 .art-reversi {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

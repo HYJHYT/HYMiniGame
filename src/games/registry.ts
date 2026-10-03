@@ -15,6 +15,18 @@ export interface Game {
 // 统一注册游戏；组件按需加载，新增游戏无需修改大厅。
 export const games: Game[] = [
   {
+    id: "link",
+    name: "连连看",
+    en: "LINK MATCH",
+    category: "益智",
+    players: "单人",
+    description: "拐个弯，把相同的小快乐连起来。",
+    rule: "8×6 棋盘，共 24 对图案。选择两个相同图案，连线不能穿过其他图块，最多转两次弯，允许从棋盘外围绕行。提供提示、洗牌，无可消除配对时自动洗牌。全部消除通关；首次操作开始计时，不限时，洗牌和提示不重置用时，最佳用时保存在本地。",
+    color: "sand",
+    art: "link",
+    component: defineAsyncComponent(() => import("./link/LinkGame.vue")),
+  },
+  {
     id: "reversi",
     name: "黑白棋",
     en: "REVERSI",
