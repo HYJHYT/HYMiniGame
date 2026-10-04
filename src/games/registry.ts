@@ -15,6 +15,30 @@ export interface Game {
 // 统一注册游戏；组件按需加载，新增游戏无需修改大厅。
 export const games: Game[] = [
   {
+    id: "sudoku",
+    name: "数独",
+    en: "SUDOKU",
+    category: "益智",
+    players: "单人",
+    description: "九宫格之间，让每个数字各就各位。",
+    rule: "每行、每列和每个九宫格都需要填入 1—9，不能重复。随机题目保证唯一解，简单和普通按提示数字数量区分。选择空格后使用键盘或数字按钮填写，可切换笔记模式、清空格子；红色表示规则冲突。首次输入开始计时，填满且无冲突即完成。切换难度会换题。",
+    color: "mint",
+    art: "sudoku",
+    component: defineAsyncComponent(() => import("./sudoku/Sudoku.vue")),
+  },
+  {
+    id: "breakout",
+    name: "弹球",
+    en: "BRICK BREAKER",
+    category: "街机",
+    players: "单人",
+    description: "接住小球，把砖块一块块击碎。",
+    rule: "使用左右方向键、鼠标或触屏拖动挡板反弹小球。点击发球或按空格开始，每次落底失去一条生命，共三条。击中挡板不同位置会改变反弹方向，顶部砖块分数更高，清空全部砖块获胜。P 暂停，离开页面自动暂停，本地保存最高分。",
+    color: "sand",
+    art: "breakout",
+    component: defineAsyncComponent(() => import("./breakout/Breakout.vue")),
+  },
+  {
     id: "mines",
     name: "扫雷",
     en: "MINESWEEPER",

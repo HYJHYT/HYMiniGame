@@ -3,7 +3,18 @@ defineProps<{ type: string }>();
 </script>
 <template>
   <div class="game-art" aria-hidden="true">
-    <div v-if="type === 'mines'" class="art-mines">
+    <div v-if="type === 'sudoku'" class="art-mines art-sudoku">
+      <span
+        v-for="(n, i) in ['1', '', '3', '', '5', '', '7', '', '9']"
+        :key="i"
+        >{{ n }}</span
+      >
+    </div>
+    <div v-else-if="type === 'breakout'" class="art-breakout">
+      <div><i v-for="n in 12" :key="n"></i></div>
+      <b></b><span></span>
+    </div>
+    <div v-else-if="type === 'mines'" class="art-mines">
       <span
         v-for="(v, i) in ['1', '⚑', '', '2', '✹', '', '', '1', '']"
         :key="i"
@@ -76,6 +87,48 @@ defineProps<{ type: string }>();
 </template>
 
 <style scoped>
+.art-sudoku span {
+  background: #f4f3dd;
+  color: #5f7e4d;
+}
+.art-breakout {
+  width: 140px;
+  height: 130px;
+  position: relative;
+  transform: rotate(-8deg);
+}
+.art-breakout > div {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+.art-breakout i {
+  height: 15px;
+  background: #b9a077;
+  border-radius: 3px;
+}
+.art-breakout i:nth-child(-n + 4) {
+  background: #ab8eaf;
+}
+.art-breakout b {
+  position: absolute;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #fff9dd;
+  top: 82px;
+  left: 77px;
+  box-shadow: 0 0 0 2px #b99c60;
+}
+.art-breakout > span {
+  position: absolute;
+  bottom: 0;
+  left: 40px;
+  width: 64px;
+  height: 10px;
+  background: #6d8e58;
+  border-radius: 6px;
+}
 .art-mines {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
