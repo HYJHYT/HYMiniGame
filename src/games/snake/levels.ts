@@ -44,8 +44,8 @@ export function createLevel(level: number, previous: Point[] = []): RaceConfig {
   };
 }
 // 读取已通关数量，过滤异常或旧存档数据。
-export function readCompleted(): number {
-  const value = readRecord("snake-levels");
+export function readCompleted(power = false): number {
+  const value = readRecord(power ? "snake-power-levels" : "snake-levels");
   return Number.isFinite(value)
     ? Math.max(0, Math.min(LEVEL_COUNT, Math.floor(value)))
     : 0;
@@ -55,10 +55,11 @@ export function completeLevel(
   completed: number,
   level: number,
   won: boolean,
+  power = false,
 ): number {
   if (!won || level > completed + 1 || level < 1 || level > LEVEL_COUNT)
     return completed;
   const next = Math.max(completed, level);
-  saveRecord("snake-levels", next);
+  saveRecord(power ? "snake-power-levels" : "snake-levels", next);
   return next;
 }

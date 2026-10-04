@@ -10,13 +10,15 @@ import {
 import { chooseRaceDirection } from "./raceAi";
 import { createRaceClock, nextRaceEvent } from "./raceClock";
 import type { Point } from "./engine";
+import { createPowerRace, advancePower, type PowerRace } from "./powerRace";
 import {
   LEVEL_COUNT,
   createLevel,
   readCompleted,
   completeLevel,
 } from "./levels";
-const completed = ref(readCompleted());
+const props = defineProps<{ power?: boolean }>();
+const completed = ref(readCompleted(props.power));
 const level = ref(Math.min(completed.value + 1, LEVEL_COUNT));
 const config = shallowReactive(createLevel(level.value));
 // 仅真正完成胜利的对局显示下一关入口。
@@ -29,7 +31,10 @@ const won = computed(
 const obstacles = computed(
   () => new Set(config.obstacles.map((p) => p.y * config.size + p.x)),
 );
-const state = ref(createRace(config));
+const powerState = ref<PowerRace | null>(
+  props.power ? createPowerRace(config) : null,
+);
+const state = ref(powerState.value?.race ?? createRace(config));
 const status = ref<"ready" | "running" | "paused" | "done">("ready");
 const elapsed = ref(0),
   next = ref<Point>({ ...config.snakes[0].direction });
@@ -71,7 +76,12 @@ function frame(): void {
     delta = Math.min(now - lastTime, config.durationMs - elapsed.value);
   lastTime = now;
   elapsed.value += delta;
-  while (!state.value.result) {
+  if (powerState.value) {
+    powerState.value.race = state.value;
+    advancePower(powerState.value, config, elapsed.value, next.value);
+    state.value = powerState.value.race;
+  }
+  while (!props.power && !state.value.result) {
     const movingIds = nextRaceEvent(clock, state.value.snakes, elapsed.value);
     if (!movingIds) break;
     const directions: Record<string, Point> = {};
@@ -93,17 +103,53 @@ function frame(): void {
       completed.value,
       level.value,
       raceWon(state.value.snakes, elapsed.value >= config.durationMs),
+      props.power,
     );
   }
 }
 // 重试时重新生成障碍布局，并清除计时与输入。
 function reset(): void {
   Object.assign(config, createLevel(level.value, config.obstacles));
-  state.value = createRace(config);
+  powerState.value = props.power ? createPowerRace(config) : null;
+  state.value = powerState.value?.race ?? createRace(config);
   status.value = "ready";
   elapsed.value = 0;
   clock = createRaceClock(config);
   next.value = { ...config.snakes[0].direction };
+}
+// 根据对局有效时间显示效果，暂停时剩余秒数也随之冻结。
+function effectLabel(id: string): string {
+  const effect = powerState.value?.effects[id];
+  if (!effect) return "";
+  const labels: string[] = [];
+  if (effect.boostUntil > elapsed.value)
+    labels.push(
+      `⚡ ${((effect.boostUntil - elapsed.value) / 1000).toFixed(1)}s`,
+    );
+  if (effect.freezeUntil > elapsed.value)
+    labels.push(
+      `❄ ${((effect.freezeUntil - elapsed.value) / 1000).toFixed(1)}s`,
+    );
+  else if (effect.immuneUntil > elapsed.value) labels.push("免冻");
+  return labels.join(" · ");
+}
+// 为冻结身体和加速蛇头提供独立样式。
+function effected(index: number, kind: "freeze" | "boost"): boolean {
+  const cell = cells.value.get(index);
+  if (!cell || !powerState.value) return false;
+  const effect = powerState.value.effects[cell.id];
+  return kind === "freeze"
+    ? effect.freezeUntil > elapsed.value
+    : cell.head && effect.boostUntil > elapsed.value;
+}
+// 用图标区分两种道具，普通食物保持原显示。
+function itemIcon(index: number): string {
+  const item = powerState.value?.item;
+  return item && index === item.y * config.size + item.x
+    ? item.kind === "speed"
+      ? "⚡"
+      : "❄"
+    : "";
 }
 // 只允许进入已解锁关卡，切换后生成新地图并等待开始。
 function selectLevel(value: number): void {
@@ -194,7 +240,7 @@ onUnmounted(() => {
   </p>
   <div class="game-status">
     <strong
-      >同盘闯关
+      >{{ power ? "道具闯关" : "同盘闯关" }}
       <span class="muted"
         >剩余 <span data-testid="race-seconds">{{ seconds }}</span> 秒</span
       ></strong
@@ -206,7 +252,8 @@ onUnmounted(() => {
       :key="snake.id"
       :class="{ computer: snake.computer, dead: !snake.alive }"
       ><i></i>{{ snake.name }} <b>{{ snake.score }}</b
-      ><small v-if="!snake.alive">已死亡</small></span
+      ><small v-if="!snake.alive">已死亡</small
+      ><small v-else-if="power">{{ effectLabel(snake.id) }}</small></span
     >
   </div>
   <div
@@ -224,9 +271,13 @@ onUnmounted(() => {
         head: cells.get(i - 1)?.head,
         computer: cells.get(i - 1)?.computer,
         obstacle: obstacles.has(i - 1),
+        frozen: effected(i - 1, 'freeze'),
+        boosted: effected(i - 1, 'boost'),
+        poweritem: !!itemIcon(i - 1),
         food: state.food && i - 1 === state.food.y * config.size + state.food.x,
       }"
-    ></span>
+      >{{ itemIcon(i - 1) }}</span
+    >
     <div v-if="status !== 'running'" class="snake-overlay" aria-live="polite">
       <strong>{{
         status === "done"
@@ -269,12 +320,37 @@ onUnmounted(() => {
     ><el-button aria-label="向右" @click="turn(1, 0)">→</el-button>
   </div>
   <p class="game-note">
+    <template v-if="power"
+      >⚡ 加速 30% 持续 3 秒 · ❄ 冰冻其他蛇 1 秒<br />拾取立即生效，解冻后免冻 2
+      秒；冻结身体仍会撞死蛇。<br
+    /></template>
     电脑速度为你的
     {{ Math.round((config.tickMs / config.computerTickMs) * 100) }}%<br />
     方向键 / WASD 移动 · 空格暂停 · 吃食物 +10 分<br />玩家死亡判负，电脑全灭判胜；同时死亡玩家判负。<br />超时比较存活蛇得分，同分为平局；死亡蛇身立即消失。
   </p>
+  <p v-if="powerState" class="game-note" role="status">
+    {{ powerState.notice }}
+  </p>
 </template>
 <style scoped>
+.race-board > span.poweritem {
+  display: grid;
+  place-items: center;
+  color: #147a97;
+  background: #fff0b1;
+  border-radius: 4px;
+  font-size: clamp(10px, 2vw, 17px);
+  line-height: 1;
+}
+.race-board > span.body.frozen {
+  background: #a9e4ee;
+  box-shadow: inset 0 0 0 1px #43a6c1;
+}
+.race-board > span.head.boosted::after {
+  content: "⚡";
+  color: #fff493;
+  font-size: 12px;
+}
 .level-picker {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));

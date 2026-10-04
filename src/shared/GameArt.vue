@@ -3,7 +3,27 @@ defineProps<{ type: string }>();
 </script>
 <template>
   <div class="game-art" aria-hidden="true">
-    <div v-if="type === 'chess'" class="art-royal">
+    <div v-if="type === 'mines'" class="art-mines">
+      <span
+        v-for="(v, i) in ['1', '⚑', '', '2', '✹', '', '', '1', '']"
+        :key="i"
+        >{{ v }}</span
+      >
+    </div>
+    <div v-else-if="type === '2048'" class="art-merge">
+      <span>2</span><span>8</span><span>16</span><span>2048</span>
+    </div>
+    <div v-else-if="type === 'tetris'" class="art-blocks">
+      <i
+        v-for="n in 16"
+        :key="n"
+        :class="{
+          lit: [2, 5, 6, 7, 11, 12, 15, 16].includes(n),
+          gold: [11, 12, 15, 16].includes(n),
+        }"
+      ></i>
+    </div>
+    <div v-else-if="type === 'chess'" class="art-royal">
       <span>♞</span><span>♔</span>
     </div>
     <div v-else-if="type === 'xiangqi'" class="art-xiangqi">
@@ -56,6 +76,65 @@ defineProps<{ type: string }>();
 </template>
 
 <style scoped>
+.art-mines {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  width: 120px;
+  gap: 4px;
+  transform: rotate(-9deg);
+}
+.art-mines span {
+  height: 36px;
+  display: grid;
+  place-items: center;
+  background: #9eb38b;
+  border: 2px solid #d7e4c8;
+  border-radius: 4px;
+  color: #456744;
+  font-size: 21px;
+  font-weight: bold;
+}
+.art-merge {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+  transform: rotate(-9deg);
+}
+.art-merge span {
+  display: grid;
+  place-items: center;
+  width: 55px;
+  height: 55px;
+  background: #d8dfa4;
+  border-radius: 7px;
+  color: #57713f;
+  font-size: 25px;
+  font-weight: 800;
+}
+.art-merge span:last-child {
+  background: #bd934c;
+  color: white;
+  font-size: 18px;
+}
+.art-blocks {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  width: 126px;
+  transform: rotate(-9deg);
+}
+.art-blocks i {
+  height: 28px;
+  border-radius: 4px;
+}
+.art-blocks .lit {
+  background: #a18aba;
+  box-shadow: inset 2px 2px #d1c2df;
+}
+.art-blocks .gold {
+  background: #d5b766;
+  box-shadow: inset 2px 2px #efdfac;
+}
 .art-royal,
 .art-xiangqi {
   display: flex;

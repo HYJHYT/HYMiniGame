@@ -45,6 +45,7 @@ export function chooseRaceDirection(
   state: RaceState,
   snake: RaceSnake,
   config: RaceConfig,
+  item: Point | null = null,
 ): Point {
   const blocked = new Set(config.obstacles.map((p) => key(p, config.size))),
     danger = new Set<number>();
@@ -90,11 +91,17 @@ export function chooseRaceDirection(
     if (!inside(head, config.size) || blocked.has(key(head, config.size)))
       continue;
     const route = search(head, blocked, state.food, config.size);
+    const itemRoute = item ? search(head, blocked, item, config.size) : null;
+    // 食物和道具比较路径成本，道具略有吸引力，但不覆盖碰撞与困死惩罚。
+    const distance = Math.min(
+      route.distance,
+      itemRoute ? Math.max(0, itemRoute.distance - 3) : Infinity,
+    );
     let score =
       (danger.has(key(head, config.size)) ? -10000 : 0) +
       (route.space < snake.body.length + 2 ? -2000 : 0) +
       Math.min(route.space, 40) -
-      (Number.isFinite(route.distance) ? route.distance * 5 : 500);
+      (Number.isFinite(distance) ? distance * 5 : 500);
     if (target) {
       const pursuit = search(head, blocked, target, config.size);
       if (Number.isFinite(pursuit.distance))
