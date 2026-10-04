@@ -3,7 +3,10 @@ defineProps<{ type: string }>();
 </script>
 <template>
   <div class="game-art" aria-hidden="true">
-    <div v-if="type === 'puzzle'" class="art-puzzle">
+    <div v-if="type === 'twentyfour'" class="art-merge">
+      <span>6</span><span>×</span><span>4</span><span>24</span>
+    </div>
+    <div v-else-if="type === 'puzzle'" class="art-puzzle">
       <span>☀</span><span></span><span></span><span>✿</span>
     </div>
     <div v-else-if="type === 'sudoku'" class="art-mines art-sudoku">

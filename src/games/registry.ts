@@ -15,6 +15,20 @@ export interface Game {
 // 统一注册游戏；组件按需加载，新增游戏无需修改大厅。
 export const games: Game[] = [
   {
+    id: "twentyfour",
+    name: "24 点",
+    en: "MAKE TWENTY-FOUR",
+    category: "益智",
+    players: "单人",
+    description: "四个数字，算出一个刚刚好的 24。",
+    rule: "随机四个 1—13 的数字，每题保证有解，每张必须用一次。依次选择两个数字和加减乘除运算符进行合并，直到只剩 24。减除按选中顺序计算，可交换顺序；中间结果允许负数和分数。支持撤销、重置、提示及解法，使用提示或答案会标记辅助完成。",
+    color: "mint",
+    art: "twentyfour",
+    component: defineAsyncComponent(
+      () => import("./twentyfour/TwentyFour.vue"),
+    ),
+  },
+  {
     id: "puzzle",
     name: "拼图",
     en: "PICTURE PUZZLE",
