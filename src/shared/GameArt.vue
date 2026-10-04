@@ -3,7 +3,10 @@ defineProps<{ type: string }>();
 </script>
 <template>
   <div class="game-art" aria-hidden="true">
-    <div v-if="type === 'sudoku'" class="art-mines art-sudoku">
+    <div v-if="type === 'puzzle'" class="art-puzzle">
+      <span>☀</span><span></span><span></span><span>✿</span>
+    </div>
+    <div v-else-if="type === 'sudoku'" class="art-mines art-sudoku">
       <span
         v-for="(n, i) in ['1', '', '3', '', '5', '', '7', '', '9']"
         :key="i"
@@ -87,6 +90,31 @@ defineProps<{ type: string }>();
 </template>
 
 <style scoped>
+.art-puzzle {
+  display: grid;
+  grid-template-columns: repeat(2, 58px);
+  gap: 5px;
+  transform: rotate(-8deg);
+}
+.art-puzzle span {
+  height: 58px;
+  border-radius: 5px;
+  background: #a9c5aa;
+  display: grid;
+  place-items: center;
+  font-size: 35px;
+  color: #fff1be;
+}
+.art-puzzle span:nth-child(2) {
+  background: #d6bd84;
+  transform: translate(12px, -10px) rotate(10deg);
+}
+.art-puzzle span:nth-child(3) {
+  background: #789b86;
+}
+.art-puzzle span:last-child {
+  background: #a08baf;
+}
 .art-sudoku span {
   background: #f4f3dd;
   color: #5f7e4d;

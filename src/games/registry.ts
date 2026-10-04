@@ -15,6 +15,18 @@ export interface Game {
 // 统一注册游戏；组件按需加载，新增游戏无需修改大厅。
 export const games: Game[] = [
   {
+    id: "puzzle",
+    name: "拼图",
+    en: "PICTURE PUZZLE",
+    category: "益智",
+    players: "单人",
+    description: "把散落的画面，一片片拼回来。",
+    rule: "随机选取图片，先看完整原图，点击开始后打散成 3×3 或 4×4 碎片。用鼠标或手指拖动到中间拼图区，位置正确会吸附锁定，放错则留在松手处。手机上的碎片摆在下方，可随时查看原图，全部拼好即完成。图片统一按中心裁成正方形，切换难度重新开始。",
+    color: "sand",
+    art: "puzzle",
+    component: defineAsyncComponent(() => import("./puzzle/Puzzle.vue")),
+  },
+  {
     id: "sudoku",
     name: "数独",
     en: "SUDOKU",
