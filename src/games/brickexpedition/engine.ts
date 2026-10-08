@@ -18,9 +18,13 @@ import type {
 
 export const CAMPAIGN_LEVELS = 10;
 export const STARTING_LIVES = 3;
-export const MAX_BALLS = 6;
+// 限制同时在场的小球数量，避免分裂强化过快清空砖阵。
+export const MAX_BALLS = 3;
 // 三类强化的等级上限，供界面禁用已满级选项时复用。
 export const UPGRADE_LIMITS = { big: 4, fast: 5, split: 5 } as const;
+// 每级分裂强化增加的概率及其满级上限。
+const SPLIT_CHANCE_PER_LEVEL = 0.04;
+const MAX_SPLIT_CHANCE = 0.2;
 const RESPAWN_DELAY = 0.75;
 const BRICK_FLOOR = HEIGHT - 2;
 
@@ -34,9 +38,9 @@ export function ballSpeedScale(upgrades: UpgradeLevels): number {
   return 1 + upgrades.fast * 0.1;
 }
 
-// 按当前分裂强化返回每次反弹的分裂概率。
+// 按当前分裂强化返回每次反弹的分裂概率，满级最高为百分之二十。
 export function splitChance(upgrades: UpgradeLevels): number {
-  return Math.min(0.4, upgrades.split * 0.08);
+  return Math.min(MAX_SPLIT_CHANCE, upgrades.split * SPLIT_CHANCE_PER_LEVEL);
 }
 
 // 创建位于挡板上方的待发射球。
@@ -289,12 +293,24 @@ function removeDestroyedBricks(state: ExpeditionState): void {
 
 // 推进一小步的砖块下移、球体碰撞、分裂和自动续球。
 function tick(state: ExpeditionState, seconds: number): void {
-  const scrollSpeed = getLevelConfig(state.level).scrollSpeed;
+  const radius = ballRadius(state.upgrades);
+  const topmostBrickY = state.bricks.reduce(
+    (topmostY, brick) =>
+      brick.hp > 0 ? Math.min(topmostY, brick.y) : topmostY,
+    Number.POSITIVE_INFINITY,
+  );
+  // 所有存活球都在砖阵上方时暂停砖潮，避免回落期间继续压缩生存空间。
+  const allBallsAboveBricks =
+    state.balls.length > 0 &&
+    topmostBrickY < Number.POSITIVE_INFINITY &&
+    state.balls.every((ball) => ball.y + radius < topmostBrickY);
+  const scrollSpeed = allBallsAboveBricks
+    ? 0
+    : getLevelConfig(state.level).scrollSpeed;
   for (const brick of state.bricks) brick.y += scrollSpeed * seconds;
   handleBottomRows(state);
   if (state.status !== "playing") return;
 
-  const radius = ballRadius(state.upgrades);
   const nextBalls: Ball[] = [];
   const splitBalls: Ball[] = [];
   const hadBalls = state.balls.length > 0;
