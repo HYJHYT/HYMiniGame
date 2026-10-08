@@ -13,7 +13,6 @@ import {
   towerMetrics,
   PLATFORM_END,
   PLATFORM_START,
-  HEIGHT,
   WIDTH,
   type TowerState,
 } from "./engine";
@@ -25,9 +24,9 @@ type Action = "left" | "right" | "rotate" | "soft" | "hard";
 const CELL = 24;
 const BOARD_LEFT = 40;
 const BOARD_TOP = 20;
+const VIEW_ROWS = 18;
 const CANVAS_WIDTH = 320;
 const CANVAS_HEIGHT = 480;
-const BOARD_BOTTOM = BOARD_TOP + HEIGHT * CELL;
 const PLATFORM_CENTER = (PLATFORM_START + PLATFORM_END + 1) / 2;
 const BLOCK_COLORS: Record<number, { base: string; light: string; edge: string }> = {
   1: { base: "#6caeb4", light: "#b6d9d6", edge: "#477f89" },
@@ -53,7 +52,7 @@ let swayPhase = 0;
 // 应用规则状态、更新最高塔高并在结束时切换游戏阶段。
 function apply(next: TowerState): void {
   game.value = next;
-  const height = towerHeight(next.board);
+  const height = towerHeight(next);
   if (height > best.value) {
     best.value = height;
     saveRecord("wobble-tower", height);
@@ -169,17 +168,15 @@ function overlayTitle(): string {
   if (phase.value === "ready") return "准备好垒高了吗？";
   if (phase.value === "paused") return "塔身暂时稳住了";
   if (game.value.reason === "collapse") return "高塔摇晃倒塌了";
-  if (game.value.reason === "lives") return "生命用完了";
-  return "方块堆到窗口顶端了";
+  return "生命用完了";
 }
 
 // 返回遮罩层的玩法说明或对应失败原因。
 function overlayMessage(): string {
   if (phase.value === "ready") return "接住方块，稳住重心，试着垒出最高的塔。";
   if (phase.value === "paused") return "准备好后继续接住下一块。";
-  if (game.value.reason === "collapse") return "塔身失去平衡，稳定度超过了承受范围。";
-  if (game.value.reason === "lives") return "落空的方块耗尽了三格生命。";
-  return "塔身太高，下一块已经没有落点。";
+  if (game.value.reason === "collapse") return "塔身失去平衡，摇晃度超过了承受范围。";
+  return "落空的方块耗尽了三格生命。";
 }
 
 // 返回遮罩层按钮在不同阶段显示的文案。
@@ -236,20 +233,42 @@ function drawCell(
   target.stroke();
 }
 
-// 绘制棋盘背景和淡色网格，帮助玩家判断落点。
+// 计算镜头底部坐标，让塔顶和当前方块一直留在视野内。
+function cameraBottom(): number {
+  let highest = towerHeight(game.value);
+  let lowestActive = Number.POSITIVE_INFINITY;
+  if (game.value.active) {
+    for (const cell of blocks(game.value.active)) {
+      highest = Math.max(highest, cell.y + 1);
+      lowestActive = Math.min(lowestActive, cell.y);
+    }
+  }
+  const towerOffset = Math.max(0, highest - VIEW_ROWS + 6);
+  if (lowestActive < towerOffset + 2) {
+    return Math.max(0, Math.min(towerOffset, lowestActive - 1));
+  }
+  return towerOffset;
+}
+
+// 将世界中的方块高度换算成画布内的纵向位置。
+function screenY(worldY: number, viewportBottom: number): number {
+  return BOARD_TOP + (VIEW_ROWS - 1 - (worldY - viewportBottom)) * CELL;
+}
+
+// 绘制当前镜头中的棋盘网格，格数固定而世界高度持续扩展。
 function drawGrid(target: CanvasRenderingContext2D): void {
   target.fillStyle = "#f4f6ee";
-  target.fillRect(BOARD_LEFT, BOARD_TOP, WIDTH * CELL, HEIGHT * CELL);
+  target.fillRect(BOARD_LEFT, BOARD_TOP, WIDTH * CELL, VIEW_ROWS * CELL);
   target.strokeStyle = "#dfe6d8";
   target.lineWidth = 1;
   for (let column = 0; column <= WIDTH; column++) {
     const x = BOARD_LEFT + column * CELL;
     target.beginPath();
     target.moveTo(x, BOARD_TOP);
-    target.lineTo(x, BOARD_BOTTOM);
+    target.lineTo(x, BOARD_TOP + VIEW_ROWS * CELL);
     target.stroke();
   }
-  for (let row = 0; row <= HEIGHT; row++) {
+  for (let row = 0; row <= VIEW_ROWS; row++) {
     const y = BOARD_TOP + row * CELL;
     target.beginPath();
     target.moveTo(BOARD_LEFT, y);
@@ -258,61 +277,87 @@ function drawGrid(target: CanvasRenderingContext2D): void {
   }
 }
 
-// 绘制承接方块的窄平台和支撑提示线。
-function drawPlatform(target: CanvasRenderingContext2D): void {
+// 绘制世界底部的平台；镜头升高后提示平台仍在塔身下方。
+function drawPlatform(
+  target: CanvasRenderingContext2D,
+  viewportBottom: number,
+): void {
   const x = BOARD_LEFT + PLATFORM_START * CELL;
   const width = (PLATFORM_END - PLATFORM_START + 1) * CELL;
+  const platformY = BOARD_TOP + (VIEW_ROWS + viewportBottom) * CELL;
+  if (platformY > CANVAS_HEIGHT - 18) {
+    target.fillStyle = "#71816c";
+    target.font = "12px sans-serif";
+    target.textAlign = "center";
+    target.fillText("↓ 平台在下方", BOARD_LEFT + (WIDTH * CELL) / 2, CANVAS_HEIGHT - 8);
+    return;
+  }
   target.fillStyle = "#9a7547";
   target.beginPath();
-  target.roundRect(x, BOARD_BOTTOM, width, 13, 5);
+  target.roundRect(x, platformY, width, 13, 5);
   target.fill();
   target.fillStyle = "#c4a16b";
-  target.fillRect(x + 7, BOARD_BOTTOM + 3, width - 14, 3);
+  target.fillRect(x + 7, platformY + 3, width - 14, 3);
 }
 
-// 按重心偏移与摇晃幅度绘制已经落定的塔身。
-function drawTower(target: CanvasRenderingContext2D): void {
-  const metrics = towerMetrics(game.value.board);
+// 按重心偏移与摇晃幅度绘制当前镜头可见的塔身。
+function drawTower(
+  target: CanvasRenderingContext2D,
+  viewportBottom: number,
+): void {
+  const metrics = towerMetrics(game.value);
   const lean = Math.max(-1, Math.min(1, (metrics.center - PLATFORM_CENTER) / 3));
   const angle = lean * 0.14 + Math.sin(swayPhase) * instability(game.value) * 0.1;
   const pivotX = BOARD_LEFT + PLATFORM_CENTER * CELL;
+  const visibleTop = Math.max(viewportBottom, metrics.height - 1);
+  const pivotY = screenY(visibleTop, viewportBottom) + CELL / 2;
   target.save();
-  target.translate(pivotX, BOARD_BOTTOM);
+  target.translate(pivotX, pivotY);
   target.rotate(angle);
-  target.translate(-pivotX, -BOARD_BOTTOM);
-  for (let y = 0; y < HEIGHT; y++) {
+  target.translate(-pivotX, -pivotY);
+  const visibleEnd = Math.min(game.value.board.length, viewportBottom + VIEW_ROWS);
+  for (let y = viewportBottom; y < visibleEnd; y++) {
+    const row = game.value.board[y];
+    if (!row) continue;
     for (let x = 0; x < WIDTH; x++) {
-      const value = game.value.board[y * WIDTH + x];
+      const value = row[x];
       if (!value) continue;
-      const screenY = BOARD_TOP + (HEIGHT - 1 - y) * CELL;
-      drawCell(target, BOARD_LEFT + x * CELL, screenY, value);
+      drawCell(target, BOARD_LEFT + x * CELL, screenY(y, viewportBottom), value);
     }
   }
   target.restore();
 }
 
 // 绘制当前下落方块，并随塔身摇晃产生轻微横向摆动。
-function drawActivePiece(target: CanvasRenderingContext2D): void {
+function drawActivePiece(
+  target: CanvasRenderingContext2D,
+  viewportBottom: number,
+): void {
   const active = game.value.active;
   if (!active) return;
   const drift = Math.sin(swayPhase) * instability(game.value) * 0.35 * CELL;
   for (const cell of blocks(active)) {
-    if (cell.y < 0) continue;
-    const screenY = BOARD_TOP + (HEIGHT - 1 - cell.y) * CELL;
-    drawCell(target, BOARD_LEFT + cell.x * CELL + drift, screenY, cell.value);
+    if (cell.y < viewportBottom || cell.y >= viewportBottom + VIEW_ROWS) continue;
+    drawCell(
+      target,
+      BOARD_LEFT + cell.x * CELL + drift,
+      screenY(cell.y, viewportBottom),
+      cell.value,
+    );
   }
 }
 
-// 重绘画布、平台、摇晃塔身以及当前下落方块。
+// 重绘可滚动视窗、底部平台指示、摇晃塔身和当前下落方块。
 function drawScene(): void {
   if (!context) return;
+  const viewportBottom = cameraBottom();
   context.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
   context.fillStyle = "#fbfcf7";
   context.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
   drawGrid(context);
-  drawPlatform(context);
-  drawTower(context);
-  drawActivePiece(context);
+  drawPlatform(context, viewportBottom);
+  drawTower(context, viewportBottom);
+  drawActivePiece(context, viewportBottom);
 }
 
 // 绑定键盘与页面可见性事件，并启动绘制循环。
@@ -340,7 +385,7 @@ onUnmounted(stopLoop);
   <div class="tower-game">
     <div class="tower-summary">
       <div class="tower-stat">
-        <span>塔高</span><strong>{{ towerHeight(game.board) }} 层</strong>
+        <span>塔高</span><strong>{{ towerHeight(game) }} 层</strong>
       </div>
       <div class="tower-stat">
         <span>最高记录</span><strong>{{ best }} 层</strong>
@@ -386,7 +431,7 @@ onUnmounted(stopLoop);
         width="320"
         height="480"
         role="img"
-        aria-label="摇摇高塔游戏区域，底部窄平台承接下落方块"
+        aria-label="摇摇高塔游戏区域，镜头随塔身升高移动"
       ></canvas>
       <div v-if="phase !== 'running'" class="tower-overlay" aria-live="polite">
         <strong>{{ overlayTitle() }}</strong>

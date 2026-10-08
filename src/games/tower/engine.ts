@@ -1,12 +1,11 @@
 import { createTetrominoBag, SHAPES } from "../../shared/tetrominoes";
 
 export const WIDTH = 10,
-  HEIGHT = 18,
   PLATFORM_START = 2,
   PLATFORM_END = 7,
   COLLAPSE_LIMIT = 0.88;
 
-export type TowerEndReason = "collapse" | "lives" | "top";
+export type TowerEndReason = "collapse" | "lives";
 
 export interface FallingPiece {
   shape: number[][];
@@ -16,7 +15,12 @@ export interface FallingPiece {
 }
 
 export interface TowerState {
-  board: number[];
+  board: number[][];
+  height: number;
+  weightedCenterSum: number;
+  totalWeight: number;
+  outsideCount: number;
+  blockCount: number;
   active: FallingPiece | null;
   queue: number[];
   lives: number;
@@ -34,7 +38,12 @@ export interface TowerMetrics {
 // 按平台中央生成新局，并发出第一块下落方块。
 export function createTowerGame(): TowerState {
   return dealNext({
-    board: Array(WIDTH * HEIGHT).fill(0),
+    board: [],
+    height: 0,
+    weightedCenterSum: 0,
+    totalWeight: 0,
+    outsideCount: 0,
+    blockCount: 0,
     active: null,
     queue: createTetrominoBag(),
     lives: 3,
@@ -43,15 +52,15 @@ export function createTowerGame(): TowerState {
   });
 }
 
-// 按共享形状数据复制一块方块，避免旋转时改动公共模板。
-function createPiece(kind: number): FallingPiece {
+// 按共享形状数据复制方块，并从现有塔顶上方生成。
+function createPiece(kind: number, towerHeight: number): FallingPiece {
   const shape: number[][] = [];
   for (const row of SHAPES[kind]) shape.push([...row]);
   return {
     kind,
     shape,
     x: Math.floor((WIDTH - shape.length) / 2),
-    y: HEIGHT - shape.length,
+    y: Math.max(towerHeight + 2, 8),
   };
 }
 
@@ -73,18 +82,18 @@ export function blocks(piece: FallingPiece): { x: number; y: number; value: numb
   return result;
 }
 
-// 检查方块是否在棋盘内且没有穿入已落定的塔身。
-export function fits(board: number[], piece: FallingPiece): boolean {
+// 检查方块是否超出左右边界或穿入已落定的塔身。
+export function fits(board: number[][], piece: FallingPiece): boolean {
   const occupied = blocks(piece);
   for (const cell of occupied) {
-    if (cell.x < 0 || cell.x >= WIDTH || cell.y >= HEIGHT) return false;
-    if (cell.y >= 0 && board[cell.y * WIDTH + cell.x]) return false;
+    if (cell.x < 0 || cell.x >= WIDTH) return false;
+    if (cell.y >= 0 && board[cell.y]?.[cell.x]) return false;
   }
   return true;
 }
 
 // 判断方块是否已接触平台或塔身，接触后整块固定。
-function touchesSupport(board: number[], piece: FallingPiece): boolean {
+function touchesSupport(board: number[][], piece: FallingPiece): boolean {
   for (const cell of blocks(piece)) {
     if (
       cell.y === 0 &&
@@ -93,42 +102,26 @@ function touchesSupport(board: number[], piece: FallingPiece): boolean {
     ) {
       return true;
     }
-    if (cell.y > 0 && board[(cell.y - 1) * WIDTH + cell.x]) return true;
+    if (cell.y > 0 && board[cell.y - 1]?.[cell.x]) return true;
   }
   return false;
 }
 
-// 统计塔高、加权重心以及平台外悬出的方块比例。
-export function towerMetrics(board: number[]): TowerMetrics {
-  let height = 0;
-  let weightedCenter = 0;
-  let totalWeight = 0;
-  let outside = 0;
-  let occupied = 0;
+// 读取增量维护的塔高、加权重心及平台外悬出比例。
+export function towerMetrics(state: TowerState): TowerMetrics {
   const platformCenter = (PLATFORM_START + PLATFORM_END + 1) / 2;
-
-  for (let y = 0; y < HEIGHT; y++) {
-    for (let x = 0; x < WIDTH; x++) {
-      if (!board[y * WIDTH + x]) continue;
-      const weight = 1 + y / HEIGHT;
-      height = Math.max(height, y + 1);
-      weightedCenter += (x + 0.5) * weight;
-      totalWeight += weight;
-      occupied++;
-      if (x < PLATFORM_START || x > PLATFORM_END) outside++;
-    }
-  }
-
   return {
-    height,
-    center: totalWeight ? weightedCenter / totalWeight : platformCenter,
-    outsideRatio: occupied ? outside / occupied : 0,
+    height: state.height,
+    center: state.totalWeight
+      ? state.weightedCenterSum / state.totalWeight
+      : platformCenter,
+    outsideRatio: state.blockCount ? state.outsideCount / state.blockCount : 0,
   };
 }
 
 // 依据塔高、重心偏移和平台外悬出比例计算稳定度风险。
 export function instability(state: TowerState): number {
-  const metrics = towerMetrics(state.board);
+  const metrics = towerMetrics(state);
   const platformCenter = (PLATFORM_START + PLATFORM_END + 1) / 2;
   const halfPlatform = (PLATFORM_END - PLATFORM_START + 1) / 2;
   const balance = Math.min(
@@ -137,13 +130,15 @@ export function instability(state: TowerState): number {
   );
   return Math.min(
     1,
-    (metrics.height / HEIGHT) * 0.42 + balance * 0.62 + metrics.outsideRatio * 0.3,
+    (metrics.height / (metrics.height + 18)) * 0.44 +
+      balance * 0.62 +
+      metrics.outsideRatio * 0.3,
   );
 }
 
-// 返回当前塔高，供得分和本地最高纪录共用。
-export function towerHeight(board: number[]): number {
-  return towerMetrics(board).height;
+// 返回当前塔高，供镜头、计分和纪录共用。
+export function towerHeight(state: TowerState): number {
+  return state.height;
 }
 
 // 从随机袋取下一块，并在方块袋不足时补入新的一袋。
@@ -151,24 +146,41 @@ function dealNext(state: TowerState): TowerState {
   const queue = state.queue.length ? [...state.queue] : createTetrominoBag();
   const kind = queue.shift()!;
   if (queue.length < 7) queue.push(...createTetrominoBag());
-  const active = createPiece(kind);
-  const next = { ...state, active, queue };
-  return fits(next.board, active)
-    ? next
-    : { ...next, active, over: true, reason: "top" };
+  const active = createPiece(kind, state.height);
+  return { ...state, active, queue };
 }
 
-// 固定当前方块、更新塔身并检查倾倒或顶部碰撞。
+// 固定当前方块、扩展塔身数据并检查倾倒。
 function lockPiece(state: TowerState): TowerState {
   if (!state.active) return state;
-  const board = [...state.board];
+  const board = state.board;
+  let height = state.height;
+  let weightedCenterSum = state.weightedCenterSum;
+  let totalWeight = state.totalWeight;
+  let outsideCount = state.outsideCount;
+  let blockCount = state.blockCount;
   for (const cell of blocks(state.active)) {
-    if (cell.y >= 0) board[cell.y * WIDTH + cell.x] = cell.value;
+    if (cell.y < 0) continue;
+    while (board.length <= cell.y) board.push([]);
+    if (!board[cell.y]) board[cell.y] = [];
+    if (board[cell.y][cell.x]) continue;
+    board[cell.y][cell.x] = cell.value;
+    const weight = 1 + Math.min(cell.y, 48) / 48;
+    height = Math.max(height, cell.y + 1);
+    weightedCenterSum += (cell.x + 0.5) * weight;
+    totalWeight += weight;
+    blockCount++;
+    if (cell.x < PLATFORM_START || cell.x > PLATFORM_END) outsideCount++;
   }
 
   const settled: TowerState = {
     ...state,
     board,
+    height,
+    weightedCenterSum,
+    totalWeight,
+    outsideCount,
+    blockCount,
     active: null,
     placed: state.placed + 1,
   };
@@ -214,7 +226,7 @@ export function rotatePiece(state: TowerState): TowerState {
   return state;
 }
 
-// 推进方块一个重力步，接触支撑时落定，落空时扣除生命。
+// 推进方块一个重力步，接触支撑时落定，越过平台后立即扣除生命。
 export function descend(state: TowerState): TowerState {
   if (state.over || !state.active) return state;
   if (touchesSupport(state.board, state.active)) return lockPiece(state);
@@ -222,7 +234,7 @@ export function descend(state: TowerState): TowerState {
   const active = { ...state.active, y: state.active.y - 1 };
   if (!fits(state.board, active)) return lockPiece(state);
   const occupied = blocks(active);
-  if (occupied.every((cell) => cell.y < 0)) return missPiece(state);
+  if (occupied.some((cell) => cell.y < 0)) return missPiece(state);
   return { ...state, active };
 }
 
@@ -231,13 +243,14 @@ export function hardDrop(state: TowerState): TowerState {
   if (state.over || !state.active) return state;
   let active = state.active;
 
-  for (let step = 0; step < HEIGHT * 2; step++) {
+  const maxSteps = towerHeight(state) + active.shape.length + 8;
+  for (let step = 0; step < maxSteps; step++) {
     if (touchesSupport(state.board, active)) {
       return lockPiece({ ...state, active });
     }
     const next = { ...active, y: active.y - 1 };
     if (!fits(state.board, next)) return lockPiece({ ...state, active });
-    if (blocks(next).every((cell) => cell.y < 0)) {
+    if (blocks(next).some((cell) => cell.y < 0)) {
       return missPiece({ ...state, active });
     }
     active = next;
@@ -250,6 +263,6 @@ export function hardDrop(state: TowerState): TowerState {
 export function gravityMs(state: TowerState): number {
   return Math.max(
     170,
-    880 - towerHeight(state.board) * 18 - instability(state) * 250,
+    880 - towerHeight(state) * 18 - instability(state) * 250,
   );
 }
