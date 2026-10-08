@@ -65,6 +65,21 @@ export const games: Game[] = [
     component: defineAsyncComponent(() => import("./breakout/Breakout.vue")),
   },
   {
+    id: "brick-tide",
+    name: "砖潮远征",
+    en: "BRICK TIDE EXPEDITION",
+    category: "街机",
+    players: "单人",
+    description: "迎着下落砖潮，击碎十关挑战，再冲进无尽。",
+    rule: "左右方向键、A/D、鼠标或触屏拖动挡板。漏接小球不扣血；砖块每一行触底扣一格生命，每关三格。打碎本关砖阵后，从大球、疾速球、分裂球中选择一项强化；十关后进入无尽，保留已有强化且不再获得新强化。硬砖有四种颜色和耐久，方向砖的箭头指出球必须从哪一侧击中，吞球砖会和命中的球一起消失，爆裂砖被打碎时会伤害上下左右相邻砖。",
+    color: "lavender",
+    art: "brick-tide",
+    // 按需加载独立远征组件，避免影响大厅首次加载。
+    component: defineAsyncComponent(
+      () => import("./brickexpedition/BrickExpedition.vue"),
+    ),
+  },
+  {
     id: "mines",
     name: "扫雷",
     en: "MINESWEEPER",
@@ -99,6 +114,19 @@ export const games: Game[] = [
     color: "lavender",
     art: "tetris",
     component: defineAsyncComponent(() => import("./tetris/Tetris.vue")),
+  },
+  {
+    id: "tower",
+    name: "摇摇高塔",
+    en: "WOBBLE TOWER",
+    category: "街机",
+    players: "单人",
+    description: "方块落下来，稳住重心垒高塔。",
+    rule: "10×18 棋盘，底部有 6 格宽的平台。七种方块持续下落，可左右移动、旋转、软降或硬降；落在平台或塔身上就继续堆叠，完全落空扣一格生命，共三格。没有消行，塔高就是成绩。塔越高、重心越偏，摇晃越明显，横向风力也会推偏方块；摇晃度达到 88% 时高塔倒塌。堆到窗口顶部或生命耗尽也会结束，本地保存最高塔高。← → / A D 移动，↑ / W 旋转，↓软降，空格硬降，P 暂停；切到后台自动暂停。",
+    color: "peach",
+    art: "tower",
+    // 按需加载摇摇高塔组件，保持大厅首次加载轻量。
+    component: defineAsyncComponent(() => import("./tower/Tower.vue")),
   },
   {
     id: "chess",

@@ -1,8 +1,12 @@
-export const WIDTH = 480,
-  HEIGHT = 600,
-  PADDLE_WIDTH = 88,
-  PADDLE_Y = 550,
-  RADIUS = 7;
+import {
+  clampPaddle,
+  HEIGHT,
+  PADDLE_WIDTH,
+  PADDLE_Y,
+  RADIUS,
+  WIDTH,
+} from "./constants";
+export { HEIGHT, PADDLE_WIDTH, PADDLE_Y, RADIUS, WIDTH } from "./constants";
 export interface Brick {
   x: number;
   y: number;
@@ -46,10 +50,7 @@ export function createGame(): GameState {
 // 挡板中心始终限制在场内，待发射小球跟随挡板。
 export function movePaddle(state: GameState, x: number): GameState {
   if (state.status === "won" || state.status === "lost") return state;
-  const paddle = Math.max(
-    PADDLE_WIDTH / 2,
-    Math.min(WIDTH - PADDLE_WIDTH / 2, x),
-  );
+  const paddle = clampPaddle(x);
   return {
     ...state,
     paddle,

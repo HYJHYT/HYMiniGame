@@ -20,6 +20,10 @@ defineProps<{ type: string }>();
       <div><i v-for="n in 12" :key="n"></i></div>
       <b></b><span></span>
     </div>
+    <div v-else-if="type === 'brick-tide'" class="art-brick-tide">
+      <div class="tide-bricks"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <b></b><span></span>
+    </div>
     <div v-else-if="type === 'mines'" class="art-mines">
       <span
         v-for="(v, i) in ['1', '⚑', '', '2', '✹', '', '', '1', '']"
@@ -39,6 +43,9 @@ defineProps<{ type: string }>();
           gold: [11, 12, 15, 16].includes(n),
         }"
       ></i>
+    </div>
+    <div v-else-if="type === 'tower'" class="art-tower">
+      <span>〰</span><i></i><i></i><i></i><i></i><i></i><i></i><b></b>
     </div>
     <div v-else-if="type === 'chess'" class="art-royal">
       <span>♞</span><span>♔</span>
@@ -160,6 +167,61 @@ defineProps<{ type: string }>();
   background: #6d8e58;
   border-radius: 6px;
 }
+.art-brick-tide {
+  position: relative;
+  width: 150px;
+  height: 135px;
+  transform: rotate(-7deg);
+}
+.tide-bricks {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  width: 122px;
+  margin: 0 auto;
+}
+.tide-bricks i {
+  height: 18px;
+  border: 2px solid #fff8e9;
+  border-radius: 4px;
+  background: #708fc1;
+  box-shadow: inset 0 2px #ffffff55;
+}
+.tide-bricks i:nth-child(2) {
+  background: #d6a74c;
+}
+.tide-bricks i:nth-child(3) {
+  background: #b97584;
+}
+.tide-bricks i:nth-child(4) {
+  background: #72a56d;
+}
+.tide-bricks i:nth-child(5) {
+  background: #4b999c;
+}
+.tide-bricks i:nth-child(6) {
+  background: #ca8069;
+}
+.art-brick-tide b {
+  position: absolute;
+  top: 65px;
+  left: 85px;
+  width: 16px;
+  height: 16px;
+  border: 3px solid #fff8e9;
+  border-radius: 50%;
+  background: #b17a43;
+  box-shadow: 0 2px 5px #4b453a55;
+}
+.art-brick-tide > span {
+  position: absolute;
+  bottom: 8px;
+  left: 38px;
+  width: 74px;
+  height: 11px;
+  border-radius: 7px;
+  background: #547f51;
+}
 .art-mines {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -218,6 +280,65 @@ defineProps<{ type: string }>();
 .art-blocks .gold {
   background: #d5b766;
   box-shadow: inset 2px 2px #efdfac;
+}
+.art-tower {
+  position: relative;
+  width: 145px;
+  height: 135px;
+  transform: rotate(-7deg);
+}
+.art-tower i {
+  position: absolute;
+  width: 29px;
+  height: 25px;
+  border: 3px solid #f8f4e8;
+  border-radius: 5px;
+  background: #8e80aa;
+  box-shadow: 1px 3px 4px #433a5225;
+}
+.art-tower i:nth-of-type(1) {
+  left: 52px;
+  top: 16px;
+}
+.art-tower i:nth-of-type(2) {
+  left: 80px;
+  top: 16px;
+  background: #c5a65c;
+}
+.art-tower i:nth-of-type(3) {
+  left: 46px;
+  top: 40px;
+  background: #c5a65c;
+}
+.art-tower i:nth-of-type(4) {
+  left: 74px;
+  top: 40px;
+}
+.art-tower i:nth-of-type(5) {
+  left: 40px;
+  top: 64px;
+}
+.art-tower i:nth-of-type(6) {
+  left: 68px;
+  top: 64px;
+  background: #c5a65c;
+}
+.art-tower b {
+  position: absolute;
+  left: 18px;
+  top: 94px;
+  width: 108px;
+  height: 11px;
+  border-radius: 5px;
+  background: #8b7049;
+}
+.art-tower span {
+  position: absolute;
+  right: 3px;
+  top: 20px;
+  color: #879875;
+  font-size: 29px;
+  transform: rotate(8deg);
 }
 .art-royal,
 .art-xiangqi {

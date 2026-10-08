@@ -1,42 +1,7 @@
+import { createTetrominoBag, SHAPES } from "../../shared/tetrominoes";
 export const WIDTH = 10,
   HEIGHT = 20;
-export const SHAPES: number[][][] = [
-  [
-    [0, 0, 0, 0],
-    [1, 1, 1, 1],
-    [0, 0, 0, 0],
-    [0, 0, 0, 0],
-  ],
-  [
-    [2, 2],
-    [2, 2],
-  ],
-  [
-    [0, 3, 0],
-    [3, 3, 3],
-    [0, 0, 0],
-  ],
-  [
-    [0, 4, 4],
-    [4, 4, 0],
-    [0, 0, 0],
-  ],
-  [
-    [5, 5, 0],
-    [0, 5, 5],
-    [0, 0, 0],
-  ],
-  [
-    [6, 0, 0],
-    [6, 6, 6],
-    [0, 0, 0],
-  ],
-  [
-    [0, 0, 7],
-    [7, 7, 7],
-    [0, 0, 0],
-  ],
-];
+export { SHAPES };
 export interface Falling {
   shape: number[][];
   x: number;
@@ -53,12 +18,7 @@ export interface TetrisState {
 }
 // 七袋随机生成器，每批七种方块各出现一次。
 export function bag(): number[] {
-  const values = [0, 1, 2, 3, 4, 5, 6];
-  for (let i = 6; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [values[i], values[j]] = [values[j], values[i]];
-  }
-  return values;
+  return createTetrominoBag();
 }
 // 在棋盘顶部中央生成方块，允许部分格子暂时位于可见区上方。
 function falling(kind: number): Falling {
