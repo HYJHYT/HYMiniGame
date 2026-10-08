@@ -8,6 +8,9 @@ export const BRICK_GAP_Y = 7;
 export const BRICK_LEFT = 16;
 export const BRICK_TOP = 58;
 
+// 统一降低所有模式的砖块下落速度，同时保留原有的难度递增比例。
+const SCROLL_SPEED_SCALE = 0.7;
+
 const DIRECTIONS: HitDirection[] = ["up", "down", "left", "right"];
 
 export const LEVELS: LevelConfig[] = [
@@ -113,13 +116,16 @@ export const LEVELS: LevelConfig[] = [
   },
 ];
 
-// 返回对应关卡配置；第十关后持续提高速度、密度和特殊砖比例。
+// 返回对应关卡配置；第十关后持续提高速度、密度和特殊砖比例，并应用统一的速度倍率。
 export function getLevelConfig(level: number): LevelConfig {
-  if (level <= LEVELS.length) return LEVELS[Math.max(0, level - 1)];
+  if (level <= LEVELS.length) {
+    const config = LEVELS[Math.max(0, level - 1)];
+    return { ...config, scrollSpeed: config.scrollSpeed * SCROLL_SPEED_SCALE };
+  }
   const endlessLevel = level - LEVELS.length;
   return {
     rows: Math.min(10, 7 + Math.floor(endlessLevel / 3)),
-    scrollSpeed: 25.5 + endlessLevel * 1.15,
+    scrollSpeed: (25.5 + endlessLevel * 1.15) * SCROLL_SPEED_SCALE,
     density: Math.min(0.98, 0.92 + endlessLevel * 0.008),
     hardnessRate: Math.min(0.68, 0.4 + endlessLevel * 0.018),
     maxHardness: 5,
