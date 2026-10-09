@@ -6,10 +6,13 @@ import {
   ArrowRight,
   Close,
   Collection,
+  Moon,
   Sunny,
 } from "@element-plus/icons-vue";
 import { games, type Game } from "./games/registry";
 import GameArt from "./shared/GameArt.vue";
+import { useAppearance } from "./shared/useAppearance";
+const { appearance, toggleAppearance } = useAppearance();
 const category = ref("全部游戏"),
   search = ref(""),
   active = ref<Game | null>(null),
@@ -50,7 +53,16 @@ function clearFilter() {
       </button>
       <div class="header-right">
         <span class="header-note">给生活，按一下暂停键</span
-        ><el-tag round effect="plain" type="success"
+        ><el-button
+          class="appearance-toggle"
+          round
+          circle
+          :icon="appearance === 'light' ? Moon : Sunny"
+          :aria-label="appearance === 'light' ? '切换到深色模式' : '切换到浅色模式'"
+          :title="appearance === 'light' ? '切换到深色模式' : '切换到浅色模式'"
+          @click="toggleAppearance"
+        />
+        <el-tag round effect="plain" type="success"
           ><span class="online-dot"></span> 随时开玩</el-tag
         >
       </div>
