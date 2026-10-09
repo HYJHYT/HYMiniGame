@@ -2,15 +2,14 @@
 import { onMounted, onUnmounted, ref } from "vue";
 import {
   blocks,
+  advancePhysics,
   createTowerGame,
   descend,
-  gravityMs,
   hardDrop,
   instability,
   movePiece,
   rotatePiece,
   towerHeight,
-  towerMetrics,
   PLATFORM_END,
   PLATFORM_START,
   WIDTH,
@@ -27,7 +26,6 @@ const BOARD_TOP = 20;
 const VIEW_ROWS = 18;
 const CANVAS_WIDTH = 320;
 const CANVAS_HEIGHT = 480;
-const PLATFORM_CENTER = (PLATFORM_START + PLATFORM_END + 1) / 2;
 const BLOCK_COLORS: Record<number, { base: string; light: string; edge: string }> = {
   1: { base: "#6caeb4", light: "#b6d9d6", edge: "#477f89" },
   2: { base: "#d4b85b", light: "#f1df9e", edge: "#a88935" },
@@ -45,7 +43,6 @@ const canvas = ref<HTMLCanvasElement | null>(null);
 let context: CanvasRenderingContext2D | null = null;
 let animationId = 0;
 let lastFrame = 0;
-let gravityElapsed = 0;
 let windElapsed = 0;
 let swayPhase = 0;
 
@@ -76,18 +73,7 @@ function advance(delta: number): void {
   } else {
     windElapsed = 0;
   }
-
-  gravityElapsed += delta;
-  let steps = 0;
-  while (
-    phase.value === "running" &&
-    gravityElapsed >= gravityMs(game.value) &&
-    steps < 3
-  ) {
-    gravityElapsed -= gravityMs(game.value);
-    apply(descend(game.value));
-    steps++;
-  }
+  apply(advancePhysics(game.value, delta));
 }
 
 // 每帧更新重力、风力并重绘平台和摇晃的方块塔。
@@ -108,7 +94,6 @@ function act(kind: Action): void {
   else if (kind === "soft") apply(descend(game.value));
   else {
     apply(hardDrop(game.value));
-    gravityElapsed = 0;
     windElapsed = 0;
   }
 }
@@ -133,7 +118,7 @@ function softDrop(): void {
   act("soft");
 }
 
-// 让当前方块立即落到平台或塔身上。
+// 让当前方块快速下落并在接触平台或塔身后落定。
 function hardDropNow(): void {
   act("hard");
 }
@@ -158,7 +143,6 @@ function togglePause(): void {
 function reset(): void {
   game.value = createTowerGame();
   phase.value = "ready";
-  gravityElapsed = 0;
   windElapsed = 0;
   swayPhase = 0;
 }
@@ -300,51 +284,41 @@ function drawPlatform(
   target.fillRect(x + 7, platformY + 3, width - 14, 3);
 }
 
-// 按重心偏移与摇晃幅度绘制当前镜头可见的塔身。
+// 按每块独立刚体的姿态绘制当前镜头可见的塔身。
 function drawTower(
   target: CanvasRenderingContext2D,
   viewportBottom: number,
 ): void {
-  const metrics = towerMetrics(game.value);
-  const lean = Math.max(-1, Math.min(1, (metrics.center - PLATFORM_CENTER) / 3));
-  const angle = lean * 0.14 + Math.sin(swayPhase) * instability(game.value) * 0.1;
-  const pivotX = BOARD_LEFT + PLATFORM_CENTER * CELL;
-  const visibleTop = Math.max(viewportBottom, metrics.height - 1);
-  const pivotY = screenY(visibleTop, viewportBottom) + CELL / 2;
-  target.save();
-  target.translate(pivotX, pivotY);
-  target.rotate(angle);
-  target.translate(-pivotX, -pivotY);
-  const visibleEnd = Math.min(game.value.board.length, viewportBottom + VIEW_ROWS);
-  for (let y = viewportBottom; y < visibleEnd; y++) {
-    const row = game.value.board[y];
-    if (!row) continue;
-    for (let x = 0; x < WIDTH; x++) {
-      const value = row[x];
-      if (!value) continue;
-      drawCell(target, BOARD_LEFT + x * CELL, screenY(y, viewportBottom), value);
-    }
+  for (const piece of game.value.settled) {
+    drawPiece(target, piece, viewportBottom);
   }
-  target.restore();
 }
 
-// 绘制当前下落方块，并随塔身摇晃产生轻微横向摆动。
+// 按世界坐标绘制单个方块刚体，并保留其独立倾角。
+function drawPiece(
+  target: CanvasRenderingContext2D,
+  piece: TowerState["active"] | TowerState["settled"][number],
+  viewportBottom: number,
+): void {
+  if (!piece) return;
+  for (const cell of blocks(piece)) {
+    if (cell.y + 1 < viewportBottom || cell.y >= viewportBottom + VIEW_ROWS) continue;
+    const centerX = BOARD_LEFT + (cell.x + 0.5) * CELL;
+    const centerY = screenY(cell.y, viewportBottom) + CELL / 2;
+    target.save();
+    target.translate(centerX, centerY);
+    target.rotate(-piece.angle);
+    drawCell(target, -CELL / 2, -CELL / 2, cell.value);
+    target.restore();
+  }
+}
+
+// 绘制当前下落方块，摇晃时的风力会影响其横向控制。
 function drawActivePiece(
   target: CanvasRenderingContext2D,
   viewportBottom: number,
 ): void {
-  const active = game.value.active;
-  if (!active) return;
-  const drift = Math.sin(swayPhase) * instability(game.value) * 0.35 * CELL;
-  for (const cell of blocks(active)) {
-    if (cell.y < viewportBottom || cell.y >= viewportBottom + VIEW_ROWS) continue;
-    drawCell(
-      target,
-      BOARD_LEFT + cell.x * CELL + drift,
-      screenY(cell.y, viewportBottom),
-      cell.value,
-    );
-  }
+  drawPiece(target, game.value.active, viewportBottom);
 }
 
 // 重绘可滚动视窗、底部平台指示、摇晃塔身和当前下落方块。
@@ -448,7 +422,7 @@ onUnmounted(stopLoop);
       <el-button @click="hardDropNow">硬降</el-button>
     </div>
     <p class="game-note">
-      ← → 移动 · ↑ 旋转 · ↓ 软降 · 空格硬降 · P 暂停<br />落空扣生命 · 塔高和重心影响稳定度
+      ← → 移动 · ↑ 旋转 · ↓ 软降 · 空格硬降 · P 暂停<br />落空扣生命 · 方块独立摇摆并传递冲击
     </p>
   </div>
 </template>
