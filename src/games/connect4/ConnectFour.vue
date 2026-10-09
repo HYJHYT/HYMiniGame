@@ -262,12 +262,18 @@ function reset(): void {
   outline: 3px solid #fff8dc;
   outline-offset: 1px;
 }
+.connect4-cell.is-last .connect4-piece:not(.empty) {
+  position: relative;
+}
 .connect4-cell.is-last .connect4-piece:not(.empty)::after {
   content: "";
-  display: block;
+  position: absolute;
+  top: 50%;
+  left: 50%;
   width: 23%;
   height: 23%;
-  margin: 38% auto;
+  margin: 0;
+  transform: translate(-50%, -50%);
   border-radius: 50%;
   background: #fff8dc;
   opacity: 0.8;
