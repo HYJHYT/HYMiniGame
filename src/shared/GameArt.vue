@@ -47,6 +47,9 @@ defineProps<{ type: string }>();
     <div v-else-if="type === 'tower'" class="art-tower">
       <span>〰</span><i></i><i></i><i></i><i></i><i></i><i></i><b></b>
     </div>
+    <div v-else-if="type === 'dino'" class="art-dino">
+      <span class="dino-runner">🦖</span><i></i><i></i><b>···</b>
+    </div>
     <div v-else-if="type === 'chess'" class="art-royal">
       <span>♞</span><span>♔</span>
     </div>
@@ -339,6 +342,57 @@ defineProps<{ type: string }>();
   color: #879875;
   font-size: 29px;
   transform: rotate(8deg);
+}
+.art-dino {
+  position: relative;
+  width: 150px;
+  height: 112px;
+  transform: rotate(-7deg);
+}
+.dino-runner {
+  position: absolute;
+  left: 24px;
+  bottom: 22px;
+  font-size: 52px;
+  filter: drop-shadow(2px 4px 1px #435a3730);
+}
+.art-dino i {
+  position: absolute;
+  bottom: 22px;
+  right: 30px;
+  width: 11px;
+  height: 35px;
+  border-radius: 6px 6px 2px 2px;
+  background: #668b5e;
+}
+.art-dino i::before,
+.art-dino i::after {
+  position: absolute;
+  content: "";
+  width: 9px;
+  height: 4px;
+  border-radius: 4px;
+  background: #668b5e;
+}
+.art-dino i::before {
+  top: 13px;
+  left: -5px;
+}
+.art-dino i::after {
+  top: 20px;
+  right: -5px;
+}
+.art-dino i:nth-of-type(2) {
+  right: 8px;
+  height: 25px;
+}
+.art-dino b {
+  position: absolute;
+  right: 0;
+  top: 17px;
+  color: #ba9c5c;
+  font-size: 17px;
+  letter-spacing: 7px;
 }
 .art-royal,
 .art-xiangqi {

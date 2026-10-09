@@ -189,6 +189,19 @@ export const games: Game[] = [
     component: defineAsyncComponent(() => import("./snake/Snake.vue")),
   },
   {
+    id: "dino",
+    name: "小恐龙跑酷",
+    en: "CHROME DINO",
+    category: "街机",
+    players: "单人",
+    description: "跳过仙人掌，躲开飞鸟，看看能跑多远。",
+    rule: "按空格或上方向键跳跃，按住下方向键蹲下；手机可点击跳跃按钮并按住蹲下按钮。跳过仙人掌、躲开飞鸟，得分越高速度越快。撞到障碍后结束，可重新开始；最高分保存在当前浏览器。",
+    color: "sand",
+    art: "dino",
+    // 按需加载小恐龙组件，保持大厅首次加载轻量。
+    component: defineAsyncComponent(() => import("./dino/Dino.vue")),
+  },
+  {
     id: "gomoku",
     name: "五子棋",
     en: "GOMOKU",
