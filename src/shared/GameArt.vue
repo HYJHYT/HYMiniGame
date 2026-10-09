@@ -81,6 +81,14 @@ defineProps<{ type: string }>();
         ></i
       ></span>
     </div>
+    <div v-else-if="type === 'connect4'" class="art-connect4">
+      <span v-for="n in 21" :key="n"
+        ><i
+          v-if="[5, 8, 9, 12, 14, 15, 16].includes(n)"
+          :class="{ yellow: [5, 9, 14].includes(n) }"
+        ></i
+      ></span>
+    </div>
     <div v-else class="art-grid">
       <span v-for="n in 25" :key="n"
         ><i
@@ -474,5 +482,34 @@ defineProps<{ type: string }>();
 }
 .art-reversi i.light {
   background: radial-gradient(circle at 35% 25%, #fff, #e7e5d9);
+}
+.art-connect4 {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  width: 140px;
+  gap: 4px;
+  padding: 7px;
+  border-radius: 8px;
+  background: #4f7355;
+  transform: rotate(-8deg);
+  box-shadow: 3px 6px 10px #304c3020;
+}
+.art-connect4 span {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #e4e5d9;
+  box-shadow: inset 0 2px 3px #213b3035;
+}
+.art-connect4 i {
+  width: 78%;
+  height: 78%;
+  border-radius: 50%;
+  background: #d74c43;
+  box-shadow: inset 0 2px 3px #ffffff99, 1px 2px 3px #162f3040;
+}
+.art-connect4 i.yellow {
+  background: #e5af3e;
 }
 </style>

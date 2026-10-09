@@ -177,6 +177,21 @@ export const games: Game[] = [
     component: defineAsyncComponent(() => import("./reversi/Reversi.vue")),
   },
   {
+    id: "connect4",
+    name: "四子棋",
+    en: "CONNECT FOUR",
+    category: "棋盘",
+    players: "单人 / 双人",
+    description: "落下一枚棋子，抢先连成四子。",
+    rule: "支持人机与本地双人，红棋先手。每回合选择一列，棋子会落到该列最低的空位；横、竖或斜向连成四子即获胜。棋盘填满仍无人获胜时为平局。",
+    color: "sand",
+    art: "connect4",
+    // 按需加载四子棋界面，避免大厅首次加载完整棋盘逻辑。
+    component: defineAsyncComponent(
+      () => import("./connect4/ConnectFour.vue"),
+    ),
+  },
+  {
     id: "snake",
     name: "贪吃蛇",
     en: "SNAKE",
