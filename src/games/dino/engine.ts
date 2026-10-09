@@ -75,9 +75,9 @@ function createObstacle(score: number): Obstacle {
     return {
       kind: "bird",
       x: WIDTH + 18,
-      y: GROUND_Y - 44,
-      width: 34,
-      height: 18,
+      y: GROUND_Y - DINO_DUCK_HEIGHT - 72,
+      width: 46,
+      height: 72,
     };
   }
   const width = Math.random() < 0.38 ? 34 : 21;
@@ -106,6 +106,12 @@ function overlaps(
 
 // 根据小恐龙姿势与障碍种类计算碰撞范围。
 function collides(state: GameState, obstacle: Obstacle): boolean {
+  if (obstacle.kind === "bird") {
+    const overlapsHorizontally =
+      DINO_X + DINO_WIDTH - 4 > obstacle.x + 3 &&
+      DINO_X + 4 < obstacle.x + obstacle.width - 3;
+    return overlapsHorizontally && !state.ducking;
+  }
   const dino = state.ducking
     ? {
         x: DINO_X + 1,
@@ -119,20 +125,12 @@ function collides(state: GameState, obstacle: Obstacle): boolean {
         width: DINO_WIDTH - 10,
         height: DINO_HEIGHT - 9,
       };
-  const hitbox =
-    obstacle.kind === "bird"
-      ? {
-          x: obstacle.x + 3,
-          y: obstacle.y + 3,
-          width: obstacle.width - 6,
-          height: obstacle.height - 6,
-        }
-      : {
-          x: obstacle.x + 3,
-          y: obstacle.y + 2,
-          width: obstacle.width - 6,
-          height: obstacle.height - 3,
-        };
+  const hitbox = {
+    x: obstacle.x + 3,
+    y: obstacle.y + 2,
+    width: obstacle.width - 6,
+    height: obstacle.height - 3,
+  };
   return overlaps(dino, hitbox);
 }
 

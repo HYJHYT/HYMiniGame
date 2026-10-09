@@ -6,6 +6,7 @@ import {
   createGame,
   DINO_DUCK_HEIGHT,
   DINO_DUCK_WIDTH,
+  DINO_HEIGHT,
   DINO_X,
   GROUND_Y,
   HEIGHT,
@@ -109,12 +110,45 @@ onUnmounted(() => {
       class="dino-board"
       :viewBox="`0 0 ${WIDTH} ${HEIGHT}`"
       role="img"
-      aria-label="小恐龙跑酷场地，跳过仙人掌并躲开飞鸟"
+      aria-label="小恐龙跑酷场地，跳过仙人掌并蹲下躲开俯冲飞鸟"
     >
+      <defs>
+        <pattern
+          id="dino-ground-marks"
+          width="56"
+          height="12"
+          patternUnits="userSpaceOnUse"
+          :patternTransform="`translate(${ -((game.elapsed * (310 + Math.min(125, game.score * 0.36))) % 56) } 0)`"
+        >
+          <path
+            d="M2 3h13m15 6h8m12-5h6"
+            stroke="#b9b9a5"
+            stroke-linecap="round"
+            stroke-width="2"
+          />
+        </pattern>
+      </defs>
       <rect :width="WIDTH" :height="HEIGHT" fill="#fbfaf2" />
+      <g
+        :transform="`translate(${ WIDTH - ((game.elapsed * 18) % (WIDTH + 100)) }, 0)`"
+        fill="#e5e8d8"
+      >
+        <path d="M0 58c0-6 5-10 11-10 3-10 18-12 24-3 10-2 17 4 17 13z" />
+      </g>
+      <g
+        :transform="`translate(${ WIDTH * 0.44 - ((game.elapsed * 11) % (WIDTH + 100)) }, 0)`"
+        fill="#ececdd"
+      >
+        <path d="M0 91c0-5 4-8 9-8 3-8 16-9 21-2 8-2 14 3 14 10z" />
+      </g>
       <circle cx="604" cy="44" r="18" fill="#f0dda0" />
       <path d="M0 192H720" stroke="#849477" stroke-width="2" />
-      <path d="M18 204h16m38 0h12m48 0h21m39 0h13m47 0h18m41 0h12m52 0h20m42 0h12m48 0h18m42 0h12m49 0h18m43 0h14m40 0h19m38 0h14" stroke="#b9b9a5" stroke-width="2" />
+      <rect
+        y="194"
+        :width="WIDTH"
+        height="12"
+        fill="url(#dino-ground-marks)"
+      />
       <g
         v-for="(obstacle, index) in game.obstacles"
         :key="`${obstacle.kind}-${index}`"
@@ -144,13 +178,30 @@ onUnmounted(() => {
             stroke-width="1.5"
           />
         </template>
-        <g v-else>
+        <g v-else class="dino-bird">
           <path
-            d="M2 10q8-11 17-2l11-4-5 8q-8 9-18 2l-6 2 4-6z"
+            d="M0 58q7-12 13-14m-9 23q9-13 16-15"
+            fill="none"
+            stroke="#b6bca5"
+            stroke-linecap="round"
+            stroke-width="2"
+          />
+          <path
+            v-if="Math.floor(game.elapsed * 9) % 2 === 0"
+            d="M23 39Q9 29 7 3q17 8 25 29z"
+            fill="#9da88c"
+          />
+          <path
+            v-else
+            d="M23 39Q9 48 9 69q17-9 23-27z"
+            fill="#9da88c"
+          />
+          <path
+            d="M7 39q9-13 22-5l13-7-7 15q-10 10-23 2l-8 7 3-10z"
             fill="#6e7868"
           />
-          <path d="M12 11q8-8 13-7-2 9-11 12z" fill="#a4ad8f" />
-          <circle cx="22" cy="9" r="1.4" fill="#fffdf1" />
+          <path d="m39 30 7 2-7 3z" fill="#c5a96b" />
+          <circle cx="34" cy="32" r="1.5" fill="#fffdf1" />
         </g>
       </g>
       <g
@@ -167,14 +218,27 @@ onUnmounted(() => {
         :transform="`translate(${DINO_X}, ${game.dinoY})`"
         fill="#456b50"
       >
-        <path d="M2 9h7V4h15v4h7v9h-4v5h5v16h-8v-9h-5v9h-8v-9H7v9H0V19h4v-6H2z" />
-        <path d="M0 17h-5v-4h8v7H0z" />
-        <circle cx="20" cy="9" r="1.5" fill="#fbfaf2" />
+        <path d="M2 9h7V4h15v4h7v9h-4v5H8v-3H4v-6H2z" />
+        <path d="M4 14h-6v-4h10v8H4z" />
+        <circle cx="26" cy="10" r="1.5" fill="#fbfaf2" />
+        <path
+          v-if="game.dinoY < GROUND_Y - DINO_HEIGHT - 1"
+          d="M8 21h6v8h-4v4H2v-4h6zm15 0h6v8h-4v4h-7v-4h5z"
+        />
+        <path
+          v-else-if="game.status !== 'playing'"
+          d="M8 21h6v15H4v-4h6zm15 0h6v15h-8v-4h2z"
+        />
+        <path
+          v-else-if="Math.floor(game.elapsed * (8 + game.speed / 120)) % 2 === 0"
+          d="M8 21h6v12H5v-4h3zm15 0h6v8h-4v-3h-2z"
+        />
+        <path v-else d="M8 21h6v8h-4v3H3v-4h5zm15 0h6v12h2v4h-8v-4h2z" />
       </g>
     </svg>
     <div v-if="game.status !== 'playing'" class="dino-overlay">
       <strong>{{ game.status === "ready" ? "准备好了吗？" : "撞到障碍了" }}</strong>
-      <span>跳过仙人掌，躲开飞鸟，看看能跑多远。</span>
+      <span>跳过仙人掌；遇到低空俯冲的飞鸟，落地蹲下通过。</span>
       <el-button type="primary" @click="startOrJump">
         {{ game.status === "ready" ? "开始游戏" : "再来一局" }}
       </el-button>
@@ -191,7 +255,8 @@ onUnmounted(() => {
     >
   </div>
   <p class="game-note">
-    空格或 ↑ 跳跃 · 按住 ↓ 蹲下 · 手机可点按钮操作<br />
+    空格或 ↑ 跳过仙人掌 · 遇到飞鸟时落地按住 ↓ 蹲下<br />
+    地面与云朵会随速度滚动，手机可点按钮操作<br />
     障碍会越来越快，最高分保存在当前浏览器
   </p>
 </template>
