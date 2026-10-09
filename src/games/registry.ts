@@ -165,6 +165,21 @@ export const games: Game[] = [
     component: defineAsyncComponent(() => import("./link/LinkGame.vue")),
   },
   {
+    id: "checkers",
+    name: "跳棋",
+    en: "CHINESE CHECKERS",
+    category: "棋盘",
+    players: "单人 / 双人",
+    description: "一步一步借力跳跃，把棋子送到对面的营地。",
+    rule: "中国跳棋棋盘共 121 个棋位，双方各 10 枚棋子。支持人机与本地双人，金色方先行。点击己方棋子后选择空位，可单步移动，也可跳过任意棋子连续跳跃；先将全部棋子移入对侧三角营地的一方获胜。人机模式你执金色，电脑执绿色。",
+    color: "sand",
+    art: "gomoku",
+    // 延迟加载跳棋界面，保持大厅首次加载轻量。
+    component: defineAsyncComponent(
+      () => import("./checkers/Checkers.vue"),
+    ),
+  },
+  {
     id: "reversi",
     name: "黑白棋",
     en: "REVERSI",
