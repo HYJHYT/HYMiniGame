@@ -328,8 +328,12 @@ function allowDrop(event: DragEvent): void {
   if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
 }
 
-// 从托盘卡片中取出拼块图形，作为托盘或棋盘拖动时的预览。
-function setPieceDragImage(event: DragEvent, pieceId: string): void {
+// 使用指定格作为拖动图形热点，确保预览位置与棋盘落点一致。
+function setPieceDragImage(
+  event: DragEvent,
+  pieceId: string,
+  hotspotCell: GridCell = [0, 0],
+): void {
   let shape: HTMLElement | null = null;
   const currentTarget = event.currentTarget;
   if (currentTarget instanceof HTMLElement)
@@ -343,11 +347,23 @@ function setPieceDragImage(event: DragEvent, pieceId: string): void {
     }
   }
   if (!shape || !event.dataTransfer) return;
-  const bounds = shape.getBoundingClientRect();
+  const shapeStyle = window.getComputedStyle(shape);
+  const columnTracks = shapeStyle.gridTemplateColumns.trim().split(/\s+/);
+  const rowTracks = shapeStyle.gridTemplateRows.trim().split(/\s+/);
+  const cellWidth = Number.parseFloat(columnTracks[0] ?? "17px") || 17;
+  const cellHeight = Number.parseFloat(rowTracks[0] ?? "17px") || 17;
+  const columnGap = Number.parseFloat(shapeStyle.columnGap) || 0;
+  const rowGap = Number.parseFloat(shapeStyle.rowGap) || 0;
+  const paddingLeft = Number.parseFloat(shapeStyle.paddingLeft) || 0;
+  const paddingTop = Number.parseFloat(shapeStyle.paddingTop) || 0;
   event.dataTransfer.setDragImage(
     shape,
-    Math.round(bounds.width / 2),
-    Math.round(bounds.height / 2),
+    Math.round(
+      paddingLeft + hotspotCell[0] * (cellWidth + columnGap) + cellWidth / 2,
+    ),
+    Math.round(
+      paddingTop + hotspotCell[1] * (cellHeight + rowGap) + cellHeight / 2,
+    ),
   );
 }
 
@@ -402,7 +418,7 @@ function handlePlacedDragStart(event: DragEvent, cell: BoardCell): void {
         offsetY,
       } satisfies PieceDragPayload),
     );
-    setPieceDragImage(event, pieceId);
+    setPieceDragImage(event, pieceId, [offsetX, offsetY]);
   }
 }
 
