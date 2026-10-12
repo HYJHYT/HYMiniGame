@@ -41,6 +41,20 @@ export const games: Game[] = [
     component: defineAsyncComponent(() => import("./puzzle/Puzzle.vue")),
   },
   {
+    id: "polyomino",
+    name: "方格拼阵",
+    en: "GRID SHAPE PUZZLE",
+    category: "益智",
+    players: "单人",
+    description: "旋转拼块，拼出图案或满足行列目标。",
+    rule: "每关提供一个 5×5 棋盘和若干多格拼块。把拼块拖到棋盘，或点选拼块后点击棋盘格放置；放置锚点为拼块左上角，可在托盘中旋转 90°。拼块不能超出棋盘、重叠或落在禁放格上。图案关需恰好覆盖全部目标格；行列关需放完所有拼块，并使每行、每列的占用数量分别符合目标。支持撤回、重开和切换关卡。",
+    color: "lavender",
+    art: "polyomino",
+    component: defineAsyncComponent(
+      () => import("./polyomino/Polyomino.vue"),
+    ),
+  },
+  {
     id: "sudoku",
     name: "数独",
     en: "SUDOKU",

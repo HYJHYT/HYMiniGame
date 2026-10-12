@@ -9,6 +9,17 @@ defineProps<{ type: string }>();
     <div v-else-if="type === 'puzzle'" class="art-puzzle">
       <span>☀</span><span></span><span></span><span>✿</span>
     </div>
+    <div v-else-if="type === 'polyomino'" class="art-polyomino">
+      <div class="polyomino-art-piece art-piece-t">
+        <i></i><i></i><i></i><i></i>
+      </div>
+      <div class="polyomino-art-piece art-piece-l">
+        <i></i><i></i><i></i>
+      </div>
+      <div class="polyomino-art-piece art-piece-bar">
+        <i></i><i></i>
+      </div>
+    </div>
     <div v-else-if="type === 'sudoku'" class="art-mines art-sudoku">
       <span
         v-for="(n, i) in ['1', '', '3', '', '5', '', '7', '', '9']"
@@ -135,6 +146,73 @@ defineProps<{ type: string }>();
 }
 .art-puzzle span:last-child {
   background: #a08baf;
+}
+.art-polyomino {
+  position: relative;
+  width: 155px;
+  height: 130px;
+  transform: rotate(-8deg);
+}
+.polyomino-art-piece {
+  position: absolute;
+  display: grid;
+  gap: 3px;
+  grid-template-columns: repeat(3, 20px);
+  grid-template-rows: repeat(2, 20px);
+}
+.polyomino-art-piece i {
+  border: 2px solid #fff8e9;
+  border-radius: 4px;
+  box-shadow: inset 1px 2px #ffffff70, 1px 3px 4px #39433322;
+}
+.art-piece-t {
+  left: 18px;
+  top: 22px;
+}
+.art-piece-t i {
+  background: #a18aba;
+}
+.art-piece-t i:first-child {
+  grid-column: 2;
+}
+.art-piece-t i:nth-child(2) {
+  grid-column: 1;
+  grid-row: 2;
+}
+.art-piece-t i:nth-child(3) {
+  grid-column: 2;
+  grid-row: 2;
+}
+.art-piece-t i:nth-child(4) {
+  grid-column: 3;
+  grid-row: 2;
+}
+.art-piece-l {
+  left: 78px;
+  top: 29px;
+}
+.art-piece-l i {
+  background: #d5ad57;
+}
+.art-piece-l i:first-child {
+  grid-column: 1;
+}
+.art-piece-l i:nth-child(2) {
+  grid-column: 1;
+  grid-row: 2;
+}
+.art-piece-l i:nth-child(3) {
+  grid-column: 2;
+  grid-row: 2;
+}
+.art-piece-bar {
+  left: 49px;
+  top: 79px;
+  grid-template-columns: repeat(2, 20px);
+  grid-template-rows: 20px;
+}
+.art-piece-bar i {
+  background: #80a891;
 }
 .art-sudoku span {
   background: #f4f3dd;
