@@ -25,6 +25,7 @@ export interface PuzzleLevel {
   rowTargets?: number[];
   columnTargets?: number[];
   pieces: PuzzlePiece[];
+  solution?: PlacedPiece[];
 }
 
 export interface BoardCell {

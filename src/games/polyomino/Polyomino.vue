@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onUnmounted, ref } from "vue";
 import {
   buildBoard,
   calculateCounts,
@@ -36,9 +36,16 @@ const activePieceId = ref<string | null>(level.value.pieces[0]?.id ?? null);
 const selectedPlacedPiece = ref<SelectedPlacedPiece | null>(null);
 const rotations = ref<Record<string, number>>({});
 const feedback = ref("拖动拼块到棋盘，或先选中拼块再点落点；右键可旋转。");
+const elapsedSeconds = ref(0);
+const showAnswer = ref(false);
+let levelTimerId: number | null = null;
 
 // 根据当前关卡和拼放结果生成棋盘显示状态。
 const board = computed(() => buildBoard(level.value, placements.value));
+// 根据当前关卡答案生成独立棋盘，不覆盖玩家的实际摆放。
+const answerBoard = computed(() =>
+  buildBoard(level.value, level.value.solution ?? []),
+);
 // 汇总当前棋盘的占用格数，以及行列计数。
 const counts = computed(() => calculateCounts(level.value, placements.value));
 // 收集不符合图案覆盖或行列数量目标的格子，供提示和样式复用。
@@ -57,6 +64,52 @@ const goalWarning = computed(() => {
 });
 // 判断当前拼放是否已经满足本关目标。
 const complete = computed(() => isLevelSolved(level.value, placements.value));
+// 每关操作满三分钟且尚未通关时开放答案按钮。
+const hintAvailable = computed(
+  () =>
+    !!level.value.solution &&
+    !complete.value &&
+    elapsedSeconds.value >= 3 * 60,
+);
+
+// 停止当前关卡的计时器。
+function stopLevelTimer(): void {
+  if (levelTimerId === null) return;
+  window.clearInterval(levelTimerId);
+  levelTimerId = null;
+}
+
+// 每秒累加游戏时间，通关后立即停止计时。
+function tickLevelTimer(): void {
+  if (complete.value) {
+    stopLevelTimer();
+    return;
+  }
+  elapsedSeconds.value++;
+}
+
+// 首次成功改变布局时启动计时，已在计时的关卡不重复创建计时器。
+function startLevelTimer(): void {
+  if (levelTimerId !== null) return;
+  levelTimerId = window.setInterval(tickLevelTimer, 1000);
+}
+
+// 重置关卡用时并关闭已经打开的答案对话框。
+function resetLevelTimer(): void {
+  stopLevelTimer();
+  elapsedSeconds.value = 0;
+  showAnswer.value = false;
+}
+
+// 达到提示时间后打开答案布局，并停止本关计时。
+function revealAnswer(): void {
+  if (!hintAvailable.value) return;
+  stopLevelTimer();
+  showAnswer.value = true;
+}
+
+// 组件卸载时清理本关计时器，避免遗留定时任务。
+onUnmounted(stopLevelTimer);
 
 // 返回拼块是否已经放到棋盘上。
 function isPlaced(pieceId: string): boolean {
@@ -135,6 +188,7 @@ function replacePlacedPiece(updated: PlacedPiece): void {
 // 顺时针旋转托盘中的拼块，并将它设为当前操作对象。
 function rotateTrayPiece(pieceId: string): void {
   if (isPlaced(pieceId)) return;
+  startLevelTimer();
   selectedPlacedPiece.value = null;
   activePieceId.value = pieceId;
   rotations.value = {
@@ -167,6 +221,7 @@ function rotatePlacedPiece(pieceId: string, pivotX: number, pivotY: number): voi
     feedback.value = result.reason;
     return;
   }
+  startLevelTimer();
   rememberHistory();
   replacePlacedPiece(result.placement);
   rotations.value = {
@@ -180,6 +235,11 @@ function rotatePlacedPiece(pieceId: string, pivotX: number, pivotY: number): voi
     pivotX,
     pivotY,
   };
+  if (complete.value) {
+    stopLevelTimer();
+    feedback.value = "目标达成！这一关拼好了。";
+    return;
+  }
   feedback.value = goalWarning.value ?? result.reason;
 }
 
@@ -214,6 +274,7 @@ function placePieceAt(pieceId: string | null, x: number, y: number): void {
     return;
   }
 
+  startLevelTimer();
   rememberHistory();
   const nextPlacements = [
     ...placements.value,
@@ -222,6 +283,7 @@ function placePieceAt(pieceId: string | null, x: number, y: number): void {
   placements.value = nextPlacements;
   selectedPlacedPiece.value = null;
   if (isLevelSolved(level.value, nextPlacements)) {
+    stopLevelTimer();
     activePieceId.value = null;
     feedback.value = "目标达成！这一关拼好了。";
     return;
@@ -282,6 +344,7 @@ function movePlacedPieceAt(
     return;
   }
 
+  startLevelTimer();
   rememberHistory();
   replacePlacedPiece({
     pieceId,
@@ -297,6 +360,11 @@ function movePlacedPieceAt(
     pivotX: destinationX,
     pivotY: destinationY,
   };
+  if (complete.value) {
+    stopLevelTimer();
+    feedback.value = "目标达成！这一关拼好了。";
+    return;
+  }
   feedback.value =
     goalWarning.value ?? "拼块已移动，可以继续调整位置或旋转。";
 }
@@ -499,11 +567,13 @@ function undoPlacement(): void {
       break;
     }
   }
+  if (!complete.value) startLevelTimer();
   feedback.value = "已撤回上一步操作，可以继续调整。";
 }
 
 // 清空当前关卡的拼放结果、撤回记录和旋转状态。
 function resetLevel(): void {
+  resetLevelTimer();
   placements.value = [];
   history.value = [];
   selectedPlacedPiece.value = null;
@@ -517,6 +587,7 @@ function changeLevel(value: number | string): void {
   const nextIndex = Number(value);
   if (!Number.isInteger(nextIndex) || nextIndex < 0 || nextIndex >= levels.length)
     return;
+  resetLevelTimer();
   levelIndex.value = nextIndex;
   placements.value = [];
   history.value = [];
@@ -719,6 +790,14 @@ function changeLevel(value: number | string): void {
           <el-button :disabled="history.length === 0" @click="undoPlacement">
             撤回
           </el-button>
+          <el-button
+            v-if="hintAvailable"
+            type="warning"
+            plain
+            @click="revealAnswer"
+          >
+            查看答案
+          </el-button>
         </div>
         <p v-if="goalWarning" class="polyomino-warning" role="alert">
           {{ goalWarning }}
@@ -726,6 +805,52 @@ function changeLevel(value: number | string): void {
         <p class="polyomino-feedback" aria-live="polite">{{ feedback }}</p>
       </aside>
     </div>
+
+    <el-dialog
+      v-if="showAnswer"
+      v-model="showAnswer"
+      :title="'第 ' + (levelIndex + 1) + ' 关答案'"
+      width="min(540px, 92vw)"
+    >
+      <p class="answer-description">
+        彩色格显示各拼块的正确摆法。关闭后，你当前的布局会保留。
+      </p>
+      <div
+        class="polyomino-board answer-board"
+        :style="{
+          gridTemplateColumns: 'repeat(' + level.size + ', minmax(0, 1fr))',
+        }"
+        role="img"
+        aria-label="本关完整答案布局"
+      >
+        <template v-for="row in answerBoard" :key="'answer-row-' + row[0]?.y">
+          <div
+            v-for="cell in row"
+            :key="'answer-' + cell.x + '-' + cell.y"
+            class="board-cell"
+            :class="[
+              {
+                'is-blocked': cell.blocked,
+                'is-target': cell.target && !cell.pieceId,
+                'is-occupied': !!cell.pieceId,
+              },
+              cell.color ? 'piece-' + cell.color : '',
+            ]"
+          >
+            <span v-if="cell.blocked" class="blocked-mark">×</span>
+            <span
+              v-else-if="cell.target && !cell.pieceId"
+              class="target-mark"
+            ></span>
+          </div>
+        </template>
+      </div>
+      <div class="answer-legend" aria-label="拼块颜色图例">
+        <span v-for="piece in level.pieces" :key="'answer-piece-' + piece.id">
+          <i :class="'piece-' + piece.color"></i>{{ piece.name }}
+        </span>
+      </div>
+    </el-dialog>
 
     <div v-if="complete" class="level-complete" role="status">
       <div>
@@ -825,6 +950,37 @@ function changeLevel(value: number | string): void {
   border: 1px solid var(--app-border);
   border-radius: 15px;
   background: var(--app-soft-surface);
+}
+.answer-board {
+  margin-bottom: 12px;
+}
+.answer-board .board-cell:hover {
+  transform: none;
+}
+.answer-description {
+  margin: 0 0 12px;
+  color: var(--app-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.answer-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 14px;
+  color: var(--app-muted-strong);
+  font-size: 12px;
+}
+.answer-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.answer-legend i {
+  width: 12px;
+  height: 12px;
+  border: 1px solid #ffffffaa;
+  border-radius: 3px;
 }
 .board-cell {
   position: relative;
