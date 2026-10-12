@@ -95,7 +95,7 @@ export function buildBoard(
   return board;
 }
 
-// 检查拼块放置范围、障碍、目标形状和已占用格是否均符合规则。
+// 检查拼块是否满足边界、禁放格、重叠和重复放置等硬性限制。
 export function checkPlacement(
   level: PuzzleLevel,
   placements: readonly PlacedPiece[],
@@ -118,17 +118,6 @@ export function checkPlacement(
   }
 
   const board = buildBoard(level, placements);
-  const targets = new Set<string>();
-  for (const [targetX, targetY] of level.targetCells ?? [])
-    targets.add(cellKey(targetX, targetY));
-  const currentCounts =
-    level.mode === "counts" ? calculateCounts(level, placements) : null;
-  const rowAdditions: number[] = [];
-  const columnAdditions: number[] = [];
-  for (let index = 0; index < level.size; index++) {
-    rowAdditions.push(0);
-    columnAdditions.push(0);
-  }
   for (const [dx, dy] of rotateCells(piece.cells, rotation)) {
     const nextX = x + dx;
     const nextY = y + dy;
@@ -144,24 +133,48 @@ export function checkPlacement(
       return { valid: false, reason: "这里是禁放格，换个位置试试。" };
     if (cell.pieceId)
       return { valid: false, reason: "拼块不能重叠，试试旁边的空格。" };
-    if (level.mode === "pattern" && !targets.has(cellKey(nextX, nextY)))
-      return { valid: false, reason: "拼块必须完全落在目标图案上。" };
-    if (currentCounts && level.rowTargets && level.columnTargets) {
-      rowAdditions[nextY] = (rowAdditions[nextY] ?? 0) + 1;
-      columnAdditions[nextX] = (columnAdditions[nextX] ?? 0) + 1;
-      if (
-        currentCounts.rows[nextY]! + rowAdditions[nextY]! >
-        level.rowTargets[nextY]!
-      )
-        return { valid: false, reason: "这一行已经超过目标数量了。" };
-      if (
-        currentCounts.columns[nextX]! + columnAdditions[nextX]! >
-        level.columnTargets[nextX]!
-      )
-        return { valid: false, reason: "这一列已经超过目标数量了。" };
-    }
   }
   return { valid: true, reason: "放置成功。" };
+}
+
+// 找出当前布局中违反图案覆盖或行列数量上限的棋盘格。
+export function findGoalViolationCells(
+  level: PuzzleLevel,
+  placements: readonly PlacedPiece[],
+): GridCell[] {
+  const board = buildBoard(level, placements);
+  const invalidCells: GridCell[] = [];
+  if (level.mode === "pattern") {
+    const targets = new Set<string>();
+    for (const [x, y] of level.targetCells ?? []) targets.add(cellKey(x, y));
+    for (let y = 0; y < level.size; y++) {
+      for (let x = 0; x < level.size; x++) {
+        const cell = board[y]?.[x];
+        if (cell?.pieceId && !targets.has(cellKey(x, y)))
+          invalidCells.push([x, y]);
+      }
+    }
+    return invalidCells;
+  }
+
+  if (!level.rowTargets || !level.columnTargets) return invalidCells;
+  const counts = calculateCounts(level, placements);
+  const exceededRows: boolean[] = [];
+  const exceededColumns: boolean[] = [];
+  for (let index = 0; index < level.size; index++) {
+    exceededRows.push(counts.rows[index]! > level.rowTargets[index]!);
+    exceededColumns.push(
+      counts.columns[index]! > level.columnTargets[index]!,
+    );
+  }
+  for (let y = 0; y < level.size; y++) {
+    for (let x = 0; x < level.size; x++) {
+      const cell = board[y]?.[x];
+      if (cell?.pieceId && (exceededRows[y] || exceededColumns[x]))
+        invalidCells.push([x, y]);
+    }
+  }
+  return invalidCells;
 }
 
 // 统计每行、每列和全盘已占用的格数。

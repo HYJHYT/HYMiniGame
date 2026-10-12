@@ -4,6 +4,7 @@ import {
   buildBoard,
   calculateCounts,
   checkPlacement,
+  findGoalViolationCells,
   isLevelSolved,
   rotateCells,
   rotatePlacedPieceAt,
@@ -40,6 +41,20 @@ const feedback = ref("拖动拼块到棋盘，或先选中拼块再点落点；�
 const board = computed(() => buildBoard(level.value, placements.value));
 // 汇总当前棋盘的占用格数，以及行列计数。
 const counts = computed(() => calculateCounts(level.value, placements.value));
+// 收集不符合图案覆盖或行列数量目标的格子，供提示和样式复用。
+const invalidCellKeys = computed(() => {
+  const keys = new Set<string>();
+  for (const [x, y] of findGoalViolationCells(level.value, placements.value))
+    keys.add(x + "," + y);
+  return keys;
+});
+// 目标条件不符时持续显示对应错误提示，直至布局调整正确。
+const goalWarning = computed(() => {
+  if (invalidCellKeys.value.size === 0) return null;
+  return level.value.mode === "pattern"
+    ? "错误：有拼块落在目标图案外，红框标出了问题格。"
+    : "错误：行列占用数量超过目标，红框标出了问题格。";
+});
 // 判断当前拼放是否已经满足本关目标。
 const complete = computed(() => isLevelSolved(level.value, placements.value));
 
@@ -165,7 +180,7 @@ function rotatePlacedPiece(pieceId: string, pivotX: number, pivotY: number): voi
     pivotX,
     pivotY,
   };
-  feedback.value = result.reason;
+  feedback.value = goalWarning.value ?? result.reason;
 }
 
 // 将旋转按钮用于已选棋盘拼块或当前托盘拼块。
@@ -226,7 +241,8 @@ function placePieceAt(pieceId: string | null, x: number, y: number): void {
       break;
     }
   }
-  feedback.value = "放置成功，继续完成剩下的目标。";
+  feedback.value =
+    goalWarning.value ?? "放置成功，继续完成剩下的目标。";
 }
 
 // 移动已放置的拼块，并让被抓取的格子落到指定位置。
@@ -281,7 +297,8 @@ function movePlacedPieceAt(
     pivotX: destinationX,
     pivotY: destinationY,
   };
-  feedback.value = "拼块已移动，可以继续调整位置或旋转。";
+  feedback.value =
+    goalWarning.value ?? "拼块已移动，可以继续调整位置或旋转。";
 }
 
 // 点击棋盘时选中已放置拼块、移动选中拼块或放下托盘拼块。
@@ -572,6 +589,7 @@ function changeLevel(value: number | string): void {
                   'is-selected':
                     !!cell.pieceId &&
                     selectedPlacedPiece?.pieceId === cell.pieceId,
+                  'is-invalid': invalidCellKeys.has(cell.x + ',' + cell.y),
                 },
                 cell.color ? 'piece-' + cell.color : '',
               ]"
@@ -591,6 +609,9 @@ function changeLevel(value: number | string): void {
                       : '，空格') +
                 (selectedPlacedPiece?.pieceId === cell.pieceId
                   ? '，已选中，可拖动或右键旋转'
+                  : '') +
+                (invalidCellKeys.has(cell.x + ',' + cell.y)
+                  ? '，不符合关卡目标'
                   : '')
               "
               @click="handleBoardClick(cell.x, cell.y)"
@@ -699,6 +720,9 @@ function changeLevel(value: number | string): void {
             撤回
           </el-button>
         </div>
+        <p v-if="goalWarning" class="polyomino-warning" role="alert">
+          {{ goalWarning }}
+        </p>
         <p class="polyomino-feedback" aria-live="polite">{{ feedback }}</p>
       </aside>
     </div>
@@ -846,6 +870,10 @@ function changeLevel(value: number | string): void {
   border-color: #ffffffaa;
   box-shadow: inset 0 1px 0 #ffffff75, 0 2px 4px #263f3517;
   cursor: grab;
+}
+.board-cell.is-invalid {
+  border: 2px solid #c94c45;
+  box-shadow: inset 0 0 0 2px #ffffff55, 0 2px 6px #c94c4533;
 }
 .board-cell.is-selected {
   z-index: 2;
@@ -1006,6 +1034,16 @@ function changeLevel(value: number | string): void {
   min-height: 34px;
   margin: 10px 0 0;
   color: var(--app-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.polyomino-warning {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border: 1px solid #e2a49f;
+  border-radius: 8px;
+  background: #fff1ef;
+  color: #a73b35;
   font-size: 12px;
   line-height: 1.5;
 }
