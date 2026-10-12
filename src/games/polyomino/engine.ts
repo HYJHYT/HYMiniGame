@@ -216,3 +216,72 @@ export function isLevelSolved(
   }
   return true;
 }
+
+// 围绕玩家右键点中的格子旋转已放置拼块，并校验旋转后的新位置。
+export function rotatePlacedPieceAt(
+  level: PuzzleLevel,
+  placements: readonly PlacedPiece[],
+  pieceId: string,
+  pivotX: number,
+  pivotY: number,
+): PlacementCheck & { placement?: PlacedPiece } {
+  let currentPlacement: PlacedPiece | undefined;
+  let piece: PuzzlePiece | undefined;
+  for (const placement of placements) {
+    if (placement.pieceId === pieceId) {
+      currentPlacement = placement;
+      break;
+    }
+  }
+  for (const candidate of level.pieces) {
+    if (candidate.id === pieceId) {
+      piece = candidate;
+      break;
+    }
+  }
+  if (!currentPlacement || !piece)
+    return { valid: false, reason: "没有找到这块已放置的拼图。" };
+
+  let pivotFound = false;
+  let minX = Number.POSITIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  for (const [dx, dy] of rotateCells(piece.cells, currentPlacement.rotation)) {
+    const cellX = currentPlacement.x + dx;
+    const cellY = currentPlacement.y + dy;
+    if (cellX === pivotX && cellY === pivotY) pivotFound = true;
+    const offsetX = cellX - pivotX;
+    const offsetY = cellY - pivotY;
+    const rotatedX = pivotX - offsetY;
+    const rotatedY = pivotY + offsetX;
+    minX = Math.min(minX, rotatedX);
+    minY = Math.min(minY, rotatedY);
+  }
+  if (!pivotFound)
+    return { valid: false, reason: "请在拼块上选择一个格子再旋转。" };
+
+  const rotation = (currentPlacement.rotation + 1) % 4;
+  const candidatePlacement: PlacedPiece = {
+    pieceId,
+    x: minX,
+    y: minY,
+    rotation,
+  };
+  const remainingPlacements: PlacedPiece[] = [];
+  for (const placement of placements) {
+    if (placement.pieceId !== pieceId) remainingPlacements.push(placement);
+  }
+  const result = checkPlacement(
+    level,
+    remainingPlacements,
+    pieceId,
+    candidatePlacement.x,
+    candidatePlacement.y,
+    candidatePlacement.rotation,
+  );
+  if (!result.valid) return result;
+  return {
+    valid: true,
+    reason: "拼块已围绕选中的格子旋转。",
+    placement: candidatePlacement,
+  };
+}

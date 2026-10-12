@@ -1,16 +1,40 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { buildBoard, calculateCounts, checkPlacement, isLevelSolved, rotateCells } from "./engine";
+import {
+  buildBoard,
+  calculateCounts,
+  checkPlacement,
+  isLevelSolved,
+  rotateCells,
+  rotatePlacedPieceAt,
+} from "./engine";
 import { levels } from "./levels";
-import type { GridCell, PlacedPiece, PuzzlePiece } from "./types";
+import type { BoardCell, GridCell, PlacedPiece, PuzzlePiece } from "./types";
+
+interface PieceDragPayload {
+  source: "tray" | "board";
+  pieceId: string;
+  offsetX?: number;
+  offsetY?: number;
+}
+
+interface SelectedPlacedPiece {
+  pieceId: string;
+  offsetX: number;
+  offsetY: number;
+  pivotX: number;
+  pivotY: number;
+}
 
 const levelIndex = ref(0);
 // 根据关卡编号获取当前关卡，异常编号时回退到第一关。
 const level = computed(() => levels[levelIndex.value] ?? levels[0]!);
 const placements = ref<PlacedPiece[]>([]);
+const history = ref<PlacedPiece[][]>([]);
 const activePieceId = ref<string | null>(level.value.pieces[0]?.id ?? null);
+const selectedPlacedPiece = ref<SelectedPlacedPiece | null>(null);
 const rotations = ref<Record<string, number>>({});
-const feedback = ref("拖动拼块到棋盘，或先选中拼块再点落点。");
+const feedback = ref("拖动拼块到棋盘，或先选中拼块再点落点；右键可旋转。");
 
 // 根据当前关卡和拼放结果生成棋盘显示状态。
 const board = computed(() => buildBoard(level.value, placements.value));
@@ -62,19 +86,96 @@ function totalCellCount(): number {
 // 选择一个尚未放置的拼块作为当前操作对象。
 function selectPiece(piece: PuzzlePiece): void {
   if (isPlaced(piece.id)) return;
+  selectedPlacedPiece.value = null;
   activePieceId.value = piece.id;
   feedback.value = "已选中“" + piece.name + "”，点棋盘格子放置，或拖到棋盘上。";
 }
 
-// 将当前拼块顺时针旋转四分之一圈。
-function rotateSelected(): void {
-  const pieceId = activePieceId.value;
-  if (!pieceId || isPlaced(pieceId)) return;
+// 读取指定编号的已放置拼块。
+function findPlacedPiece(pieceId: string): PlacedPiece | undefined {
+  for (const placement of placements.value) {
+    if (placement.pieceId === pieceId) return placement;
+  }
+  return undefined;
+}
+
+// 保存当前布局快照，供撤回放置、移动和旋转操作。
+function rememberHistory(): void {
+  const snapshot: PlacedPiece[] = [];
+  for (const placement of placements.value) snapshot.push({ ...placement });
+  history.value = [...history.value, snapshot];
+}
+
+// 用新的坐标和方向替换棋盘上的同一块拼图。
+function replacePlacedPiece(updated: PlacedPiece): void {
+  const next: PlacedPiece[] = [];
+  for (const placement of placements.value) {
+    next.push(
+      placement.pieceId === updated.pieceId ? updated : placement,
+    );
+  }
+  placements.value = next;
+}
+
+// 顺时针旋转托盘中的拼块，并将它设为当前操作对象。
+function rotateTrayPiece(pieceId: string): void {
+  if (isPlaced(pieceId)) return;
+  selectedPlacedPiece.value = null;
+  activePieceId.value = pieceId;
   rotations.value = {
     ...rotations.value,
     [pieceId]: (pieceRotation(pieceId) + 1) % 4,
   };
-  feedback.value = "拼块已旋转 90°。";
+  feedback.value = "拼块已旋转 90°；可以继续拖动或放置。";
+}
+
+// 围绕棋盘上指定的拼块格旋转，并保留这个格子作为旋转中心。
+function rotatePlacedPiece(pieceId: string, pivotX: number, pivotY: number): void {
+  const current = findPlacedPiece(pieceId);
+  if (!current) return;
+  activePieceId.value = null;
+  selectedPlacedPiece.value = {
+    pieceId,
+    offsetX: pivotX - current.x,
+    offsetY: pivotY - current.y,
+    pivotX,
+    pivotY,
+  };
+  const result = rotatePlacedPieceAt(
+    level.value,
+    placements.value,
+    pieceId,
+    pivotX,
+    pivotY,
+  );
+  if (!result.valid || !result.placement) {
+    feedback.value = result.reason;
+    return;
+  }
+  rememberHistory();
+  replacePlacedPiece(result.placement);
+  rotations.value = {
+    ...rotations.value,
+    [pieceId]: result.placement.rotation,
+  };
+  selectedPlacedPiece.value = {
+    pieceId,
+    offsetX: pivotX - result.placement.x,
+    offsetY: pivotY - result.placement.y,
+    pivotX,
+    pivotY,
+  };
+  feedback.value = result.reason;
+}
+
+// 将旋转按钮用于已选棋盘拼块或当前托盘拼块。
+function rotateSelected(): void {
+  const placed = selectedPlacedPiece.value;
+  if (placed) {
+    rotatePlacedPiece(placed.pieceId, placed.pivotX, placed.pivotY);
+    return;
+  }
+  if (activePieceId.value) rotateTrayPiece(activePieceId.value);
 }
 
 // 放置选中的拼块，并在成功后自动选中下一块。
@@ -98,11 +199,13 @@ function placePieceAt(pieceId: string | null, x: number, y: number): void {
     return;
   }
 
+  rememberHistory();
   const nextPlacements = [
     ...placements.value,
     { pieceId, x, y, rotation },
   ];
   placements.value = nextPlacements;
+  selectedPlacedPiece.value = null;
   if (isLevelSolved(level.value, nextPlacements)) {
     activePieceId.value = null;
     feedback.value = "目标达成！这一关拼好了。";
@@ -126,9 +229,97 @@ function placePieceAt(pieceId: string | null, x: number, y: number): void {
   feedback.value = "放置成功，继续完成剩下的目标。";
 }
 
-// 在棋盘格上点击时，把选中的拼块左上角对齐到该格。
+// 移动已放置的拼块，并让被抓取的格子落到指定位置。
+function movePlacedPieceAt(
+  pieceId: string,
+  destinationX: number,
+  destinationY: number,
+  offsetX: number,
+  offsetY: number,
+): void {
+  const current = findPlacedPiece(pieceId);
+  if (!current) {
+    feedback.value = "没有找到这块已放置的拼图。";
+    return;
+  }
+  const nextX = destinationX - offsetX;
+  const nextY = destinationY - offsetY;
+  if (nextX === current.x && nextY === current.y) {
+    feedback.value = "拼块位置没有变化。";
+    return;
+  }
+
+  const remaining: PlacedPiece[] = [];
+  for (const placement of placements.value) {
+    if (placement.pieceId !== pieceId) remaining.push(placement);
+  }
+  const result = checkPlacement(
+    level.value,
+    remaining,
+    pieceId,
+    nextX,
+    nextY,
+    current.rotation,
+  );
+  if (!result.valid) {
+    feedback.value = result.reason;
+    return;
+  }
+
+  rememberHistory();
+  replacePlacedPiece({
+    pieceId,
+    x: nextX,
+    y: nextY,
+    rotation: current.rotation,
+  });
+  activePieceId.value = null;
+  selectedPlacedPiece.value = {
+    pieceId,
+    offsetX,
+    offsetY,
+    pivotX: destinationX,
+    pivotY: destinationY,
+  };
+  feedback.value = "拼块已移动，可以继续调整位置或旋转。";
+}
+
+// 点击棋盘时选中已放置拼块、移动选中拼块或放下托盘拼块。
 function handleBoardClick(x: number, y: number): void {
+  const cell = board.value[y]?.[x];
+  if (!cell) return;
+  if (cell.pieceId) {
+    const placement = findPlacedPiece(cell.pieceId);
+    if (!placement) return;
+    activePieceId.value = null;
+    selectedPlacedPiece.value = {
+      pieceId: cell.pieceId,
+      offsetX: x - placement.x,
+      offsetY: y - placement.y,
+      pivotX: x,
+      pivotY: y,
+    };
+    feedback.value = "已选中棋盘拼块；点击空格移动，点旋转按钮调整方向。";
+    return;
+  }
+  const selected = selectedPlacedPiece.value;
+  if (selected) {
+    movePlacedPieceAt(
+      selected.pieceId,
+      x,
+      y,
+      selected.offsetX,
+      selected.offsetY,
+    );
+    return;
+  }
   placePieceAt(activePieceId.value, x, y);
+}
+
+// 在棋盘拼块上按右键时，围绕当前格直接旋转拼块。
+function handleBoardContextMenu(x: number, y: number): void {
+  const pieceId = board.value[y]?.[x]?.pieceId;
+  if (pieceId) rotatePlacedPiece(pieceId, x, y);
 }
 
 // 允许拖放事件落到棋盘格上。
@@ -137,50 +328,152 @@ function allowDrop(event: DragEvent): void {
   if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
 }
 
-// 开始拖动拼块时只显示拼块图形作为预览，并同步当前选中项。
+// 从托盘卡片中取出拼块图形，作为托盘或棋盘拖动时的预览。
+function setPieceDragImage(event: DragEvent, pieceId: string): void {
+  let shape: HTMLElement | null = null;
+  const currentTarget = event.currentTarget;
+  if (currentTarget instanceof HTMLElement)
+    shape = currentTarget.querySelector<HTMLElement>(".piece-shape");
+  if (!shape) {
+    const cards = document.querySelectorAll<HTMLElement>(".piece-card");
+    for (const card of cards) {
+      if (card.dataset.pieceId !== pieceId) continue;
+      shape = card.querySelector<HTMLElement>(".piece-shape");
+      break;
+    }
+  }
+  if (!shape || !event.dataTransfer) return;
+  const bounds = shape.getBoundingClientRect();
+  event.dataTransfer.setDragImage(
+    shape,
+    Math.round(bounds.width / 2),
+    Math.round(bounds.height / 2),
+  );
+}
+
+// 开始拖动托盘拼块时只显示拼块图形，并保存拖放来源。
 function handleDragStart(event: DragEvent, piece: PuzzlePiece): void {
   if (isPlaced(piece.id)) {
     event.preventDefault();
     return;
   }
+  selectedPlacedPiece.value = null;
   activePieceId.value = piece.id;
   if (event.dataTransfer) {
     event.dataTransfer.effectAllowed = "move";
-    event.dataTransfer.setData("text/plain", piece.id);
-    const currentTarget = event.currentTarget;
-    const shape =
-      currentTarget instanceof HTMLElement
-        ? currentTarget.querySelector<HTMLElement>(".piece-shape")
-        : null;
-    if (shape) {
-      const bounds = shape.getBoundingClientRect();
-      event.dataTransfer.setDragImage(
-        shape,
-        Math.round(bounds.width / 2),
-        Math.round(bounds.height / 2),
-      );
-    }
+    event.dataTransfer.setData(
+      "text/plain",
+      JSON.stringify({ source: "tray", pieceId: piece.id } satisfies PieceDragPayload),
+    );
+    setPieceDragImage(event, piece.id);
   }
 }
 
-// 松开拖动的拼块时，尝试将其左上角放到目标格。
+// 开始拖动棋盘拼块时记录被抓取格相对拼块左上角的偏移。
+function handlePlacedDragStart(event: DragEvent, cell: BoardCell): void {
+  const pieceId = cell.pieceId;
+  if (!pieceId) {
+    event.preventDefault();
+    return;
+  }
+  const placement = findPlacedPiece(pieceId);
+  if (!placement) {
+    event.preventDefault();
+    return;
+  }
+  const offsetX = cell.x - placement.x;
+  const offsetY = cell.y - placement.y;
+  activePieceId.value = null;
+  selectedPlacedPiece.value = {
+    pieceId,
+    offsetX,
+    offsetY,
+    pivotX: cell.x,
+    pivotY: cell.y,
+  };
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData(
+      "text/plain",
+      JSON.stringify({
+        source: "board",
+        pieceId,
+        offsetX,
+        offsetY,
+      } satisfies PieceDragPayload),
+    );
+    setPieceDragImage(event, pieceId);
+  }
+}
+
+// 读取拖动内容后，将托盘拼块放下或移动棋盘拼块。
 function handleDrop(x: number, y: number, event: DragEvent): void {
-  const pieceId = event.dataTransfer?.getData("text/plain");
-  placePieceAt(pieceId || activePieceId.value, x, y);
+  const raw = event.dataTransfer?.getData("text/plain");
+  if (!raw) {
+    feedback.value = "没有识别到拖动的拼块。";
+    return;
+  }
+  let payload: PieceDragPayload;
+  try {
+    const parsed = JSON.parse(raw) as Partial<PieceDragPayload>;
+    if (
+      typeof parsed.pieceId !== "string" ||
+      (parsed.source !== "tray" && parsed.source !== "board")
+    ) {
+      feedback.value = "没有识别到拖动的拼块。";
+      return;
+    }
+    payload = parsed as PieceDragPayload;
+  } catch {
+    feedback.value = "没有识别到拖动的拼块。";
+    return;
+  }
+  if (payload.source === "tray") {
+    placePieceAt(payload.pieceId, x, y);
+    return;
+  }
+  if (typeof payload.offsetX !== "number" || typeof payload.offsetY !== "number") {
+    feedback.value = "没有识别到拼块的抓取位置。";
+    return;
+  }
+  movePlacedPieceAt(
+    payload.pieceId,
+    x,
+    y,
+    payload.offsetX,
+    payload.offsetY,
+  );
 }
 
-// 撤回最近放置的拼块，方便调整布局。
+// 恢复上一次放置、移动或旋转之前的完整棋盘状态。
 function undoPlacement(): void {
-  const previous = placements.value[placements.value.length - 1];
+  const previous = history.value[history.value.length - 1];
   if (!previous) return;
-  placements.value = placements.value.slice(0, -1);
-  activePieceId.value = previous.pieceId;
-  feedback.value = "已撤回最近一块，可以重新摆放。";
+  history.value = history.value.slice(0, -1);
+  const restored: PlacedPiece[] = [];
+  const restoredRotations = { ...rotations.value };
+  for (const placement of previous) {
+    restored.push({ ...placement });
+    restoredRotations[placement.pieceId] = placement.rotation;
+  }
+  placements.value = restored;
+  rotations.value = restoredRotations;
+  selectedPlacedPiece.value = null;
+  activePieceId.value = null;
+  for (const piece of level.value.pieces) {
+    if (!isPlaced(piece.id)) {
+      activePieceId.value = piece.id;
+      break;
+    }
+  }
+  feedback.value = "已撤回上一步操作，可以继续调整。";
 }
 
-// 清空当前关卡的拼放结果和旋转状态。
+// 清空当前关卡的拼放结果、撤回记录和旋转状态。
 function resetLevel(): void {
   placements.value = [];
+  history.value = [];
+  selectedPlacedPiece.value = null;
   rotations.value = {};
   activePieceId.value = level.value.pieces[0]?.id ?? null;
   feedback.value = "棋盘已清空，重新开始吧。";
@@ -193,9 +486,11 @@ function changeLevel(value: number | string): void {
     return;
   levelIndex.value = nextIndex;
   placements.value = [];
+  history.value = [];
+  selectedPlacedPiece.value = null;
   rotations.value = {};
   activePieceId.value = levels[nextIndex]?.pieces[0]?.id ?? null;
-  feedback.value = "拖动拼块到棋盘，或先选中拼块再点落点。";
+  feedback.value = "拖动拼块到棋盘，或先选中拼块再点落点；右键可旋转。";
 }
 </script>
 
@@ -258,9 +553,13 @@ function changeLevel(value: number | string): void {
                   'is-blocked': cell.blocked,
                   'is-target': cell.target && !cell.pieceId,
                   'is-occupied': !!cell.pieceId,
+                  'is-selected':
+                    !!cell.pieceId &&
+                    selectedPlacedPiece?.pieceId === cell.pieceId,
                 },
                 cell.color ? 'piece-' + cell.color : '',
               ]"
+              :draggable="!!cell.pieceId"
               :aria-label="
                 '第' +
                 (cell.y + 1) +
@@ -273,9 +572,14 @@ function changeLevel(value: number | string): void {
                     ? '，' + cell.pieceName
                     : cell.target
                       ? '，目标格'
-                      : '，空格')
+                      : '，空格') +
+                (selectedPlacedPiece?.pieceId === cell.pieceId
+                  ? '，已选中，可拖动或右键旋转'
+                  : '')
               "
               @click="handleBoardClick(cell.x, cell.y)"
+              @contextmenu.prevent="handleBoardContextMenu(cell.x, cell.y)"
+              @dragstart="handlePlacedDragStart($event, cell)"
               @dragover="allowDrop"
               @drop.prevent="handleDrop(cell.x, cell.y, $event)"
             >
@@ -332,7 +636,7 @@ function changeLevel(value: number | string): void {
         <div class="piece-panel-heading">
           <div>
             <strong>拼块托盘</strong>
-            <span>拖到棋盘，或点选后再点落点</span>
+            <span>右键旋转；棋盘拼块可拖动，触屏点选后移动</span>
           </div>
           <el-tag size="small" round>{{ level.pieces.length - placements.length }} 块</el-tag>
         </div>
@@ -346,9 +650,11 @@ function changeLevel(value: number | string): void {
               selected: activePieceId === piece.id,
               used: isPlaced(piece.id),
             }"
+            :data-piece-id="piece.id"
             :disabled="isPlaced(piece.id) || complete"
             draggable="true"
             @click="selectPiece(piece)"
+            @contextmenu.prevent="rotateTrayPiece(piece.id)"
             @dragstart="handleDragStart($event, piece)"
           >
             <span class="piece-name">{{ piece.name }}</span>
@@ -368,12 +674,12 @@ function changeLevel(value: number | string): void {
         <div class="piece-actions">
           <el-button
             type="primary"
-            :disabled="!activePieceId || complete"
+            :disabled="!activePieceId && !selectedPlacedPiece"
             @click="rotateSelected"
           >
             旋转 90°
           </el-button>
-          <el-button :disabled="placements.length === 0" @click="undoPlacement">
+          <el-button :disabled="history.length === 0" @click="undoPlacement">
             撤回
           </el-button>
         </div>
@@ -523,6 +829,13 @@ function changeLevel(value: number | string): void {
 .board-cell.is-occupied {
   border-color: #ffffffaa;
   box-shadow: inset 0 1px 0 #ffffff75, 0 2px 4px #263f3517;
+  cursor: grab;
+}
+.board-cell.is-selected {
+  z-index: 2;
+  outline: 3px solid #e5aa48;
+  outline-offset: -3px;
+  cursor: grabbing;
 }
 .piece-coral {
   background: #d98e7f;
