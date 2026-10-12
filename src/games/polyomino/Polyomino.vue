@@ -606,19 +606,6 @@ function changeLevel(value: number | string): void {
         <h2>方格拼阵</h2>
       </div>
       <div class="polyomino-tools">
-        <el-select
-          :model-value="levelIndex"
-          aria-label="选择关卡"
-          class="level-select"
-          @change="changeLevel"
-        >
-          <el-option
-            v-for="(item, index) in levels"
-            :key="item.id"
-            :label="(index + 1) + ' · ' + item.title"
-            :value="index"
-          />
-        </el-select>
         <el-button @click="resetLevel">重新开始</el-button>
       </div>
     </header>
@@ -632,6 +619,23 @@ function changeLevel(value: number | string): void {
         {{ level.mode === "pattern" ? "图案目标" : "行列目标" }}
       </el-tag>
     </div>
+
+    <nav class="level-picker" aria-label="选择关卡">
+      <strong>选择关卡</strong>
+      <div class="level-picker-buttons">
+        <el-button
+          v-for="(item, index) in levels"
+          :key="item.id"
+          :type="index === levelIndex ? 'primary' : 'default'"
+          :aria-label="'第 ' + (index + 1) + ' 关：' + item.title"
+          :aria-pressed="index === levelIndex"
+          :title="item.title"
+          @click="changeLevel(index)"
+        >
+          {{ index + 1 }}
+        </el-button>
+      </div>
+    </nav>
 
     <div class="polyomino-layout">
       <section class="board-panel" aria-label="拼放棋盘">
@@ -902,9 +906,6 @@ function changeLevel(value: number | string): void {
 .polyomino-tools {
   justify-content: flex-end;
 }
-.level-select {
-  width: 165px;
-}
 .level-intro {
   padding: 13px 16px;
   margin-bottom: 17px;
@@ -919,6 +920,32 @@ function changeLevel(value: number | string): void {
   margin: 4px 0 0;
   color: var(--app-muted);
   font-size: 13px;
+}
+.level-picker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 9px 12px;
+  margin-bottom: 16px;
+  border: 1px solid var(--app-border);
+  border-radius: 12px;
+  background: var(--app-card);
+}
+.level-picker > strong {
+  color: var(--app-heading);
+  font-size: 12px;
+}
+.level-picker-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.level-picker-buttons :deep(.el-button) {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  margin: 0;
 }
 .polyomino-layout {
   display: grid;
