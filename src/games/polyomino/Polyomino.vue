@@ -137,7 +137,7 @@ function allowDrop(event: DragEvent): void {
   if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
 }
 
-// 开始拖动拼块时保存拼块编号，并同步当前选中项。
+// 开始拖动拼块时只显示拼块图形作为预览，并同步当前选中项。
 function handleDragStart(event: DragEvent, piece: PuzzlePiece): void {
   if (isPlaced(piece.id)) {
     event.preventDefault();
@@ -147,6 +147,19 @@ function handleDragStart(event: DragEvent, piece: PuzzlePiece): void {
   if (event.dataTransfer) {
     event.dataTransfer.effectAllowed = "move";
     event.dataTransfer.setData("text/plain", piece.id);
+    const currentTarget = event.currentTarget;
+    const shape =
+      currentTarget instanceof HTMLElement
+        ? currentTarget.querySelector<HTMLElement>(".piece-shape")
+        : null;
+    if (shape) {
+      const bounds = shape.getBoundingClientRect();
+      event.dataTransfer.setDragImage(
+        shape,
+        Math.round(bounds.width / 2),
+        Math.round(bounds.height / 2),
+      );
+    }
   }
 }
 
