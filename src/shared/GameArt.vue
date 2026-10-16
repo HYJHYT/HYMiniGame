@@ -45,6 +45,15 @@ defineProps<{ type: string }>();
     <div v-else-if="type === '2048'" class="art-merge">
       <span>2</span><span>8</span><span>16</span><span>2048</span>
     </div>
+    <div v-else-if="type === 'match3'" class="art-match3">
+      <span>🍒</span><span>🍋</span><span>🍇</span>
+      <span>🥝</span><span>🍊</span><span>🫐</span>
+      <span>🍇</span><span>🍒</span><span>🍋</span>
+    </div>
+    <div v-else-if="type === 'bubble'" class="art-bubble">
+      <span v-for="(color, i) in ['coral', 'gold', 'blue', 'mint', 'violet', 'coral', 'blue', 'gold', 'mint']" :key="i" :class="`bubble-art-${color}`"></span>
+      <b></b>
+    </div>
     <div v-else-if="type === 'tetris'" class="art-blocks">
       <i
         v-for="n in 16"
@@ -136,6 +145,51 @@ defineProps<{ type: string }>();
   grid-template-columns: repeat(2, 58px);
   gap: 5px;
   transform: rotate(-8deg);
+}
+.art-match3 {
+  display: grid;
+  grid-template-columns: repeat(3, 42px);
+  gap: 5px;
+  transform: rotate(-8deg);
+}
+.art-match3 span {
+  display: grid;
+  place-items: center;
+  height: 42px;
+  border-radius: 11px;
+  background: #fff8e9;
+  box-shadow: 0 4px 8px #47533b22;
+  font-size: 27px;
+}
+.art-bubble {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(5, 25px);
+  gap: 3px;
+  width: 137px;
+  padding: 8px;
+  transform: rotate(-8deg);
+}
+.art-bubble span {
+  width: 25px;
+  height: 25px;
+  border: 2px solid #fff9;
+  border-radius: 50%;
+  box-shadow: 1px 3px 4px #34463035;
+}
+.bubble-art-coral { background: #dd7d81; }
+.bubble-art-blue { background: #7797c1; }
+.bubble-art-gold { background: #e3b75e; }
+.bubble-art-mint { background: #75ad8d; }
+.bubble-art-violet { background: #a087b7; }
+.art-bubble b {
+  position: absolute;
+  left: 56px;
+  bottom: -12px;
+  width: 24px;
+  height: 28px;
+  border-radius: 15px 15px 4px 4px;
+  background: #617c5e;
 }
 .art-puzzle span {
   height: 58px;

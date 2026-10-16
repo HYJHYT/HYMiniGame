@@ -118,6 +118,32 @@ export const games: Game[] = [
     component: defineAsyncComponent(() => import("./merge2048/Merge2048.vue")),
   },
   {
+    id: "match3",
+    name: "宝石消消乐",
+    en: "GEM MATCH",
+    category: "益智",
+    players: "单人",
+    description: "交换宝石连成一线，接住一波接一波的连锁惊喜。",
+    rule: "点击两颗上下或左右相邻的宝石交换位置，横向或纵向连成三个及以上即可消除并补充新宝石。无尽模式持续挑战高分；关卡挑战需要在限定步数内达到目标分数或收集指定宝石，完成后解锁下一关。没有可行交换时棋盘会自动重排。",
+    color: "peach",
+    art: "match3",
+    // 按需加载宝石消消乐界面，避免影响大厅首次加载。
+    component: defineAsyncComponent(() => import("./match3/Match3.vue")),
+  },
+  {
+    id: "bubble",
+    name: "泡泡射手",
+    en: "BUBBLE SHOOTER",
+    category: "街机",
+    players: "单人",
+    description: "瞄准彩色泡泡墙，一发引出整片坠落。",
+    rule: "鼠标或触屏拖动瞄准，松开发射；方向键微调、空格发射、X 换泡泡。同色泡泡凑够三个即可消除，失去顶端支撑的泡泡也会掉落。无尽模式中泡泡墙每五次发射下压一行；关卡挑战需在规定发射次数内达到消除目标。",
+    color: "mint",
+    art: "bubble",
+    // 按需加载泡泡射手界面，避免影响大厅首次加载。
+    component: defineAsyncComponent(() => import("./bubble/Bubble.vue")),
+  },
+  {
     id: "tetris",
     name: "俄罗斯方块",
     en: "FALLING BLOCKS",

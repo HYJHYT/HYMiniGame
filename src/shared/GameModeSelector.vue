@@ -2,8 +2,15 @@
 // 统一定义自由练习与关卡闯关模式的选择值。
 export type GameMode = "free" | "levels";
 
-// 接收当前模式，并通过 v-model 通知游戏页面选择结果。
-defineProps<{ modelValue: GameMode }>();
+// 接收当前模式、可选模式名称，并通过 v-model 通知游戏页面选择结果。
+withDefaults(
+  defineProps<{
+    modelValue: GameMode;
+    freeLabel?: string;
+    levelsLabel?: string;
+  }>(),
+  { freeLabel: "自由练习", levelsLabel: "关卡闯关" },
+);
 defineEmits<{ "update:modelValue": [value: GameMode] }>();
 </script>
 
@@ -14,14 +21,14 @@ defineEmits<{ "update:modelValue": [value: GameMode] }>();
       :aria-pressed="modelValue === 'free'"
       @click="$emit('update:modelValue', 'free')"
     >
-      自由练习
+      {{ freeLabel }}
     </button>
     <button
       type="button"
       :aria-pressed="modelValue === 'levels'"
       @click="$emit('update:modelValue', 'levels')"
     >
-      关卡闯关
+      {{ levelsLabel }}
     </button>
   </div>
 </template>
