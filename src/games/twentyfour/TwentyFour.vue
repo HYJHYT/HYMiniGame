@@ -12,7 +12,18 @@ import {
   type Tile,
   type Operator,
 } from "./engine";
-const numbers = ref(generate()),
+import GameModeSelector, {
+  type GameMode,
+} from "../../shared/GameModeSelector.vue";
+import LevelPicker from "../../shared/LevelPicker.vue";
+import { readUnlockedLevel, unlockNextLevel } from "../../shared/levelProgress";
+import { TWENTY_FOUR_LEVELS } from "./levels";
+const playMode = ref<GameMode>("free"),
+  currentLevel = ref(1),
+  unlockedLevel = ref(
+    readUnlockedLevel("twentyfour", TWENTY_FOUR_LEVELS.length),
+  ),
+  numbers = ref(generate()),
   tiles = ref(createTiles(numbers.value)),
   selected = ref<number[]>([]),
   history = ref<Tile[][]>([]);
@@ -25,6 +36,18 @@ let start = 0,
   timer: ReturnType<typeof setInterval> | undefined;
 // 以精确数值判断完成，不允许只用部分数字提前获胜。
 const won = computed(() => isWon(tiles.value));
+// 根据当前玩法显示自由练习或关卡进度。
+const statusText = computed(() =>
+  won.value
+    ? playMode.value === "levels"
+      ? `第 ${currentLevel.value} 关完成！`
+      : assisted.value
+        ? "辅助完成！"
+        : "独立完成！"
+    : playMode.value === "levels"
+      ? `24 点 · 第 ${currentLevel.value} 关 · ${seconds.value} 秒`
+      : `24 点 · ${seconds.value} 秒`,
+);
 // 两个选定数字按点击顺序显示，减除运算的顺序清晰可见。
 const selection = computed(() =>
   selected.value.map((i) => display(tiles.value[i].value)).join(" → "),
@@ -68,6 +91,12 @@ function operate(operator: Operator): void {
     tiles.value.length === 1 && !won.value
       ? "结果不是 24，可以撤销或重置本题。"
       : "";
+  if (won.value && playMode.value === "levels")
+    unlockedLevel.value = unlockNextLevel(
+      "twentyfour",
+      currentLevel.value,
+      TWENTY_FOUR_LEVELS.length,
+    );
 }
 // 撤销仅恢复数字快照，提示使用记录与计时继续保留。
 function undo(): void {
@@ -93,6 +122,34 @@ function next(): void {
   numbers.value = generate(numbers.value);
   assisted.value = false;
   reset();
+}
+// 载入已解锁的固定数字题，并清空上一题的操作状态。
+function startLevel(level: number): void {
+  if (
+    level < 1 ||
+    level > unlockedLevel.value ||
+    level > TWENTY_FOUR_LEVELS.length
+  )
+    return;
+  currentLevel.value = level;
+  numbers.value = [...TWENTY_FOUR_LEVELS[level - 1]!.numbers];
+  assisted.value = false;
+  reset();
+}
+// 切换自由练习或关卡模式，并载入相应题目。
+function changeMode(nextMode: GameMode): void {
+  playMode.value = nextMode;
+  if (nextMode === "levels") startLevel(unlockedLevel.value);
+  else {
+    numbers.value = generate();
+    assisted.value = false;
+    reset();
+  }
+}
+// 进入刚解锁的下一道固定题目。
+function nextLevel(): void {
+  if (currentLevel.value < TWENTY_FOUR_LEVELS.length)
+    startLevel(currentLevel.value + 1);
 }
 // 提示基于当前局面，已无解时明确要求撤销，不自动代做。
 function hint(): void {
@@ -127,14 +184,36 @@ onMounted(() => {
 onUnmounted(() => clearInterval(timer));
 </script>
 <template>
+  <GameModeSelector
+    :model-value="playMode"
+    @update:model-value="changeMode"
+  />
+  <LevelPicker
+    v-if="playMode === 'levels'"
+    :total="TWENTY_FOUR_LEVELS.length"
+    :unlocked="unlockedLevel"
+    :current="currentLevel"
+    @select="startLevel"
+  />
   <div class="game-status">
-    <strong aria-live="polite">{{
-      won ? (assisted ? "辅助完成！" : "独立完成！") : `24 点 · ${seconds} 秒`
-    }}</strong
-    ><el-button @click="next">换一题</el-button>
+    <strong aria-live="polite">{{ statusText }}</strong>
+    <div class="twenty-status-actions">
+      <el-button v-if="playMode === 'free'" @click="next">换一题</el-button>
+      <el-button v-else @click="reset">重试本关</el-button>
+      <el-button
+        v-if="playMode === 'levels' && won && currentLevel < TWENTY_FOUR_LEVELS.length"
+        type="primary"
+        @click="nextLevel"
+        >下一关</el-button
+      >
+    </div>
   </div>
   <div class="twenty-original">
-    <span>本题数字</span><b v-for="(n, i) in numbers" :key="i">{{ n }}</b>
+    <span>{{
+      playMode === "levels"
+        ? TWENTY_FOUR_LEVELS[currentLevel - 1]!.title
+        : "本题数字"
+    }}</span><b v-for="(n, i) in numbers" :key="i">{{ n }}</b>
   </div>
   <div class="twenty-tiles" role="group" aria-label="可用数字">
     <button
@@ -188,7 +267,13 @@ onUnmounted(() => clearInterval(timer));
     <li v-for="(line, i) in answer" :key="i">{{ line }}</li>
   </ol>
   <p class="game-note">
-    数字范围 1—13，每题保证有解。<br />减法和除法按选中顺序计算，中间结果可以是负数或分数。
+    {{
+      playMode === "levels"
+        ? currentLevel === TWENTY_FOUR_LEVELS.length && won
+          ? "全部关卡完成！ · "
+          : "解出本题即可解锁下一关。 · "
+        : "数字范围 1—13，每题保证有解。 · "
+    }}<br />减法和除法按选中顺序计算，中间结果可以是负数或分数。
   </p>
 </template>
 <style scoped>
@@ -261,6 +346,15 @@ onUnmounted(() => clearInterval(timer));
 .twenty-actions {
   flex-wrap: wrap;
   gap: 8px;
+}
+.twenty-status-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.twenty-status-actions .el-button {
+  margin: 0;
 }
 .twenty-actions .el-button {
   margin: 0;

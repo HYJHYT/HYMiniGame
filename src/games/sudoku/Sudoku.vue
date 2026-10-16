@@ -7,8 +7,26 @@ import {
   completed,
   peers,
   type Difficulty,
+  type Puzzle,
 } from "./engine";
-const difficulty = ref<Difficulty>("easy"),
+import GameModeSelector, {
+  type GameMode,
+} from "../../shared/GameModeSelector.vue";
+import LevelPicker from "../../shared/LevelPicker.vue";
+import { readUnlockedLevel, unlockNextLevel } from "../../shared/levelProgress";
+import { readRecord, saveRecord } from "../../shared/storage";
+import {
+  calculateSudokuStars,
+  getSudokuLevelPuzzle,
+  SUDOKU_LEVELS,
+} from "./levels";
+const playMode = ref<GameMode>("free"),
+  currentLevel = ref(1),
+  unlockedLevel = ref(readUnlockedLevel("sudoku", SUDOKU_LEVELS.length)),
+  bestStars = ref(0),
+  earnedStars = ref(0),
+  mistakes = ref(0),
+  difficulty = ref<Difficulty>("easy"),
   puzzle = ref(generate("easy"));
 const board = ref([...puzzle.value.givens]),
   notes = ref<number[][]>(Array.from({ length: 81 }, () => []));
@@ -22,19 +40,80 @@ let start = 0,
 const errors = computed(() => conflicts(board.value));
 // 完成状态锁定输入并停止计时。
 const won = computed(() => completed(board.value));
+// 按玩法展示关卡名称或自由练习的当前难度。
+const statusText = computed(() =>
+  won.value
+    ? playMode.value === "levels"
+      ? `第 ${currentLevel.value} 关完成 · ${"★".repeat(earnedStars.value)}`
+      : "完成数独！"
+    : playMode.value === "levels"
+      ? `第 ${currentLevel.value} 关 · ${SUDOKU_LEVELS[currentLevel.value - 1]!.title}`
+      : `数独 · ${seconds.value} 秒`,
+);
 // 选中格的相关区域用于视觉定位。
 const related = computed(
   () => new Set(selected.value < 0 ? [] : peers(selected.value)),
 );
 // 换题时保留选定难度，清空本局输入、笔记和计时。
-function reset(): void {
-  puzzle.value = generate(difficulty.value);
-  board.value = [...puzzle.value.givens];
+function applyPuzzle(nextPuzzle: Puzzle): void {
+  puzzle.value = nextPuzzle;
+  board.value = [...nextPuzzle.givens];
   notes.value = Array.from({ length: 81 }, () => []);
   selected.value = -1;
   seconds.value = 0;
   started.value = false;
   pencil.value = false;
+  mistakes.value = 0;
+  earnedStars.value = 0;
+}
+// 自由模式换一题；关卡模式重开时保留当前固定题目。
+function reset(): void {
+  applyPuzzle(
+    playMode.value === "levels"
+      ? getSudokuLevelPuzzle(currentLevel.value)
+      : generate(difficulty.value),
+  );
+}
+// 载入已解锁关卡的固定题目、难度和最佳星级。
+function startLevel(level: number): void {
+  if (level < 1 || level > unlockedLevel.value || level > SUDOKU_LEVELS.length)
+    return;
+  currentLevel.value = level;
+  difficulty.value = SUDOKU_LEVELS[level - 1]!.difficulty;
+  bestStars.value = readRecord(`sudoku-level-${level}-stars`);
+  applyPuzzle(getSudokuLevelPuzzle(level));
+}
+// 切换自由练习或逐关挑战，并恢复该模式对应的题目。
+function changeMode(nextMode: GameMode): void {
+  playMode.value = nextMode;
+  if (nextMode === "levels") startLevel(unlockedLevel.value);
+  else reset();
+}
+// 按错误次数和通关时间计算星级，保存个人最佳并解锁下一关。
+function recordLevelCompletion(): void {
+  const level = SUDOKU_LEVELS[currentLevel.value - 1]!;
+  const stars = calculateSudokuStars(
+    seconds.value,
+    mistakes.value,
+    level.threeStarSeconds,
+  );
+  earnedStars.value = stars;
+  bestStars.value = Math.max(
+    bestStars.value,
+    readRecord(`sudoku-level-${currentLevel.value}-stars`),
+    stars,
+  );
+  saveRecord(`sudoku-level-${currentLevel.value}-stars`, bestStars.value);
+  unlockedLevel.value = unlockNextLevel(
+    "sudoku",
+    currentLevel.value,
+    SUDOKU_LEVELS.length,
+  );
+}
+// 进入刚刚解锁的下一道数独题。
+function nextLevel(): void {
+  if (currentLevel.value < SUDOKU_LEVELS.length)
+    startLevel(currentLevel.value + 1);
 }
 // 正式输入后清除同区域的相同笔记；题目数字不可更改。
 function input(value: number): void {
@@ -52,12 +131,15 @@ function input(value: number): void {
       ? notes.value[i].filter((n) => n !== value)
       : [...notes.value[i], value];
   } else if (!pencil.value) {
+    if (board.value[i] !== value && value !== puzzle.value.solution[i])
+      mistakes.value++;
     board.value[i] = value;
     notes.value[i] = [];
     for (const p of peers(i))
       notes.value[p] = notes.value[p].filter((n) => n !== value);
   }
   seconds.value = Math.floor((performance.now() - start) / 1000);
+  if (won.value && playMode.value === "levels") recordLevelCompletion();
 }
 // 键盘输入数字、删除及方向定位，表单控件内保留默认操作。
 function keydown(event: KeyboardEvent): void {
@@ -104,15 +186,47 @@ onUnmounted(() => {
 });
 </script>
 <template>
+  <GameModeSelector
+    :model-value="playMode"
+    @update:model-value="changeMode"
+  />
+  <LevelPicker
+    v-if="playMode === 'levels'"
+    :total="SUDOKU_LEVELS.length"
+    :unlocked="unlockedLevel"
+    :current="currentLevel"
+    @select="startLevel"
+  />
   <div class="game-status">
-    <strong aria-live="polite">{{
-      won ? "完成数独！" : `数独 · ${seconds} 秒`
-    }}</strong
-    ><el-button @click="reset">换一题</el-button>
+    <strong aria-live="polite">{{ statusText }}</strong>
+    <div class="sudoku-actions">
+      <el-button @click="reset">{{
+        playMode === "levels" ? "重试本关" : "换一题"
+      }}</el-button>
+      <el-button
+        v-if="playMode === 'levels' && won && currentLevel < SUDOKU_LEVELS.length"
+        type="primary"
+        @click="nextLevel"
+        >下一关</el-button
+      >
+    </div>
+  </div>
+  <div
+    v-if="playMode === 'levels'"
+    class="sudoku-level-info"
+    aria-live="polite"
+  >
+    <span>本关最佳</span>
+    <strong>{{
+      bestStars
+        ? `${"★".repeat(bestStars)}${"☆".repeat(3 - bestStars)}`
+        : "☆☆☆"
+    }}</strong>
+    <span>用时 {{ seconds }} 秒 · 错误 {{ mistakes }} 次</span>
   </div>
   <div class="sudoku-tools">
     <el-radio-group v-model="difficulty" aria-label="数独难度" @change="reset"
-      ><el-radio-button value="easy">简单</el-radio-button
+      v-if="playMode === 'free'"><el-radio-button value="easy">简单</el-radio-button
       ><el-radio-button value="normal">普通</el-radio-button></el-radio-group
     ><el-switch v-model="pencil" active-text="笔记" aria-label="笔记模式" />
   </div>
@@ -159,11 +273,15 @@ onUnmounted(() => {
   <p class="game-note" aria-live="polite">
     {{
       won
-        ? `用时 ${seconds} 秒，所有数字都找到了位置。`
+        ? playMode === "levels"
+          ? `用时 ${seconds} 秒，本次获得 ${earnedStars} 星。`
+          : `用时 ${seconds} 秒，所有数字都找到了位置。`
         : errors.size
           ? "红色数字与同行、同列或同宫重复。"
           : "每行、每列、每个九宫格都填入 1—9，不能重复。"
-    }}<br />选择格子后输入数字 · 笔记模式可记录候选数 · 切换难度会换题
+    }}<br />选择格子后输入数字 · 笔记模式可记录候选数
+    <template v-if="playMode === 'levels'">· 零错误且限时内完成得三星</template>
+    <template v-else>· 切换难度会换题</template>
   </p>
 </template>
 <style scoped>
@@ -172,6 +290,28 @@ onUnmounted(() => {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+}
+.sudoku-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.sudoku-actions .el-button {
+  margin: 0;
+}
+.sudoku-level-info {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: -4px 0 12px;
+  color: #728269;
+  font-size: 12px;
+}
+.sudoku-level-info strong {
+  color: #bd8c39;
+  font-size: 16px;
 }
 .sudoku-board {
   display: grid;

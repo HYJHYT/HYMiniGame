@@ -1,15 +1,22 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import BattleMode from "../../shared/BattleMode.vue";
+import GameModeSelector, {
+  type GameMode,
+} from "../../shared/GameModeSelector.vue";
+import LevelPicker from "../../shared/LevelPicker.vue";
+import { readUnlockedLevel, unlockNextLevel } from "../../shared/levelProgress";
 import { useComputerTurn } from "../../shared/useComputerTurn";
 import { chooseMove } from "./ai";
 import {
   COLUMNS,
   createBoard,
+  createBoardFromColumns,
   dropPiece,
   getValidColumns,
   type Player,
 } from "./engine";
+import { CONNECT_FOUR_LEVELS } from "./levels";
 
 const board = ref(createBoard());
 const player = ref<Player>(1);
@@ -17,10 +24,18 @@ const winner = ref<Player | null>(null);
 const winningLine = ref<number[]>([]);
 const lastMove = ref<number | null>(null);
 const mode = ref("computer");
+const playMode = ref<GameMode>("free");
+const currentLevel = ref(1);
+const unlockedLevel = ref(
+  readUnlockedLevel("connect4", CONNECT_FOUR_LEVELS.length),
+);
+const levelSolved = ref(false);
+const levelFeedback = ref("");
 
 // 电脑执黄棋；棋盘填满或对局结束后立即锁定电脑回合状态。
 const computerTurn = computed(
   () =>
+    playMode.value === "free" &&
     mode.value === "computer" &&
     player.value === 2 &&
     !winner.value &&
@@ -42,6 +57,13 @@ const validColumns = computed(() => getValidColumns(board.value));
 
 // 根据当前回合、胜者或棋盘是否已满生成状态提示。
 const status = computed(() => {
+  if (playMode.value === "levels") {
+    if (levelSolved.value) return `第 ${currentLevel.value} 关挑战成功！`;
+    return (
+      levelFeedback.value ||
+      `第 ${currentLevel.value} 关 · ${CONNECT_FOUR_LEVELS[currentLevel.value - 1]!.prompt}`
+    );
+  }
   if (winner.value) return `${winner.value === 1 ? "红棋" : "黄棋"}获胜！`;
   if (!validColumns.value.length) return "棋盘已满，本局平局。";
   if (computerTurn.value) return "电脑思考中…";
@@ -74,6 +96,27 @@ function applyMove(column: number): void {
 // 玩家点击列后落子，电脑回合时忽略玩家输入。
 function play(column: number): void {
   if (computerTurn.value) return;
+  if (playMode.value === "levels") {
+    if (levelSolved.value) return;
+    const level = CONNECT_FOUR_LEVELS[currentLevel.value - 1]!;
+    if (column !== level.answerColumn) {
+      levelFeedback.value = "这步还没有解开局面，再观察一下。";
+      return;
+    }
+    const move = dropPiece(board.value, column, 1);
+    if (!move) return;
+    board.value = move.board;
+    lastMove.value = move.index;
+    winningLine.value = move.winningLine;
+    levelSolved.value = true;
+    levelFeedback.value = "落子正确，挑战完成！";
+    unlockedLevel.value = unlockNextLevel(
+      "connect4",
+      currentLevel.value,
+      CONNECT_FOUR_LEVELS.length,
+    );
+    return;
+  }
   applyMove(column);
 }
 
@@ -84,23 +127,87 @@ function computerMove(): void {
   if (column !== null) applyMove(column);
 }
 
+// 载入已解锁的固定残局，并取消上一局尚未执行的电脑回合。
+function startLevel(level: number): void {
+  if (
+    level < 1 ||
+    level > unlockedLevel.value ||
+    level > CONNECT_FOUR_LEVELS.length
+  )
+    return;
+  cancelComputer();
+  currentLevel.value = level;
+  board.value = createBoardFromColumns(
+    CONNECT_FOUR_LEVELS[level - 1]!.columns,
+  );
+  player.value = 1;
+  winner.value = null;
+  winningLine.value = [];
+  lastMove.value = null;
+  levelSolved.value = false;
+  levelFeedback.value = "";
+}
+
+// 在自由对战与战术关卡间切换并初始化对应棋盘。
+function changePlayMode(nextMode: GameMode): void {
+  playMode.value = nextMode;
+  if (nextMode === "levels") startLevel(unlockedLevel.value);
+  else reset();
+}
+
+// 进入刚刚解锁的下一道战术题。
+function nextLevel(): void {
+  if (currentLevel.value < CONNECT_FOUR_LEVELS.length)
+    startLevel(currentLevel.value + 1);
+}
+
 // 重新初始化棋盘、先手、胜利提示和待执行的电脑回合。
 function reset(): void {
+  if (playMode.value === "levels") {
+    startLevel(currentLevel.value);
+    return;
+  }
   cancelComputer();
   board.value = createBoard();
   player.value = 1;
   winner.value = null;
   winningLine.value = [];
   lastMove.value = null;
+  levelSolved.value = false;
+  levelFeedback.value = "";
 }
 </script>
 
 <template>
-  <BattleMode v-model="mode" @change="reset" />
+  <GameModeSelector
+    :model-value="playMode"
+    @update:model-value="changePlayMode"
+  />
+  <BattleMode v-if="playMode === 'free'" v-model="mode" @change="reset" />
+  <LevelPicker
+    v-if="playMode === 'levels'"
+    :total="CONNECT_FOUR_LEVELS.length"
+    :unlocked="unlockedLevel"
+    :current="currentLevel"
+    @select="startLevel"
+  />
   <div class="game-status">
     <strong aria-live="polite">{{ status }}</strong>
-    <el-button @click="reset">重新开始</el-button>
+    <div class="connect4-actions">
+      <el-button @click="reset">{{
+        playMode === "levels" ? "重试本关" : "重新开始"
+      }}</el-button>
+      <el-button
+        v-if="playMode === 'levels' && levelSolved && currentLevel < CONNECT_FOUR_LEVELS.length"
+        type="primary"
+        @click="nextLevel"
+        >下一关</el-button
+      >
+    </div>
   </div>
+  <p v-if="playMode === 'levels'" class="connect4-level-title">
+    {{ CONNECT_FOUR_LEVELS[currentLevel - 1]!.title }}
+  </p>
   <div class="connect4-score" aria-label="双方当前回合">
     <span
       :class="{
@@ -108,7 +215,13 @@ function reset(): void {
       }"
     >
       <i class="connect4-piece red"></i>
-      {{ mode === "computer" ? "你 · 红棋" : "红棋" }}
+      {{
+        playMode === "levels"
+          ? "你 · 红棋"
+          : mode === "computer"
+            ? "你 · 红棋"
+            : "红棋"
+      }}
     </span>
     <span
       :class="{
@@ -116,7 +229,13 @@ function reset(): void {
       }"
     >
       <i class="connect4-piece yellow"></i>
-      {{ mode === "computer" ? "电脑 · 黄棋" : "黄棋" }}
+      {{
+        playMode === "levels"
+          ? "残局 · 黄棋"
+          : mode === "computer"
+            ? "电脑 · 黄棋"
+            : "黄棋"
+      }}
     </span>
   </div>
   <div class="connect4-controls" role="group" aria-label="选择落子列">
@@ -124,7 +243,7 @@ function reset(): void {
       v-for="column in COLUMNS"
       :key="column"
       :disabled="
-        !validColumns.includes(column - 1) || !!winner || computerTurn
+        !validColumns.includes(column - 1) || !!winner || computerTurn || levelSolved
       "
       :aria-label="`在第 ${column} 列落子`"
       @click="play(column - 1)"
@@ -141,7 +260,7 @@ function reset(): void {
         'is-last': lastMove === index,
       }"
       :disabled="
-        !validColumns.includes(index % COLUMNS) || !!winner || computerTurn
+        !validColumns.includes(index % COLUMNS) || !!winner || computerTurn || levelSolved
       "
       :aria-label="cellLabel(index)"
       @click="play(index % COLUMNS)"
@@ -167,6 +286,21 @@ function reset(): void {
   justify-content: center;
   gap: 14px;
   margin-bottom: 14px;
+}
+.connect4-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.connect4-actions .el-button {
+  margin: 0;
+}
+.connect4-level-title {
+  margin: -10px 0 14px;
+  color: #728269;
+  font-size: 13px;
+  text-align: center;
 }
 .connect4-score > span {
   display: flex;

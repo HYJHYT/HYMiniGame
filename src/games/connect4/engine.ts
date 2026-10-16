@@ -14,6 +14,25 @@ export function createBoard(): number[] {
   return Array<number>(ROWS * COLUMNS).fill(0);
 }
 
+// 将每列从底向上的战术题描述转换成规则引擎使用的行优先棋盘。
+export function createBoardFromColumns(columns: Player[][]): number[] {
+  if (
+    columns.length !== COLUMNS ||
+    columns.some((column) => column.length > ROWS)
+  )
+    throw new RangeError("四子棋关卡棋盘尺寸无效");
+  const board = createBoard();
+  columns.forEach((column, columnIndex) => {
+    column.forEach((player, height) => {
+      if (player !== 1 && player !== 2)
+        throw new RangeError("四子棋关卡包含无效棋子");
+      const row = ROWS - height - 1;
+      board[row * COLUMNS + columnIndex] = player;
+    });
+  });
+  return board;
+}
+
 // 返回棋盘中仍有空位的列号。
 export function getValidColumns(board: number[]): number[] {
   const columns: number[] = [];
