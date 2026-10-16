@@ -61,6 +61,15 @@ defineProps<{ type: string }>();
     <div v-else-if="type === 'dino'" class="art-dino">
       <span class="dino-runner">🦖</span><i></i><i></i><b>···</b>
     </div>
+    <div v-else-if="type === 'skyhop'" class="art-skyhop">
+      <span>🐦</span><i></i><i></i><b>☀</b>
+    </div>
+    <div v-else-if="type === 'lightsout'" class="art-lightsout">
+      <span v-for="n in 9" :key="n" :class="{ lit: [1, 3, 5, 8].includes(n) }"></span>
+    </div>
+    <div v-else-if="type === 'reaction'" class="art-reaction">
+      <span>⚡</span><i></i>
+    </div>
     <div v-else-if="type === 'chess'" class="art-royal">
       <span>♞</span><span>♔</span>
     </div>
@@ -589,5 +598,88 @@ defineProps<{ type: string }>();
 }
 .art-connect4 i.yellow {
   background: #e5af3e;
+}
+.art-skyhop {
+  position: relative;
+  width: 150px;
+  height: 130px;
+  transform: rotate(-8deg);
+}
+.art-skyhop span {
+  position: absolute;
+  left: 20px;
+  top: 33px;
+  z-index: 1;
+  font-size: 43px;
+}
+.art-skyhop i {
+  position: absolute;
+  right: 22px;
+  width: 27px;
+  height: 48px;
+  border: 3px solid #fff8e9;
+  border-radius: 7px;
+  background: #769d73;
+}
+.art-skyhop i:first-of-type {
+  top: 0;
+}
+.art-skyhop i:nth-of-type(2) {
+  bottom: 0;
+}
+.art-skyhop b {
+  position: absolute;
+  right: 5px;
+  top: 2px;
+  color: #e6c777;
+  font-size: 26px;
+}
+.art-lightsout {
+  display: grid;
+  grid-template-columns: repeat(3, 30px);
+  gap: 7px;
+  padding: 10px;
+  border: 2px solid #fff8e9;
+  border-radius: 12px;
+  background: #7e8c79;
+  transform: rotate(-8deg);
+  box-shadow: 3px 6px 10px #304c3020;
+}
+.art-lightsout span {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: #a8b19d;
+}
+.art-lightsout span.lit {
+  background: #f1d88c;
+  box-shadow: 0 0 12px #fff1ac;
+}
+.art-reaction {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 120px;
+  height: 120px;
+  border: 8px solid #cbd8c1;
+  border-radius: 50%;
+  background: #83b785;
+  transform: rotate(-8deg);
+  box-shadow: 3px 6px 10px #304c3020;
+}
+.art-reaction span {
+  color: #fff7d7;
+  font-size: 56px;
+  filter: drop-shadow(1px 2px 2px #34543b45);
+}
+.art-reaction i {
+  position: absolute;
+  right: -9px;
+  bottom: 3px;
+  width: 19px;
+  height: 19px;
+  border: 3px solid #fff8e9;
+  border-radius: 50%;
+  background: #efcd79;
 }
 </style>

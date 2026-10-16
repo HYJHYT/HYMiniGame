@@ -246,6 +246,19 @@ export const games: Game[] = [
     component: defineAsyncComponent(() => import("./dino/Dino.vue")),
   },
   {
+    id: "skyhop",
+    name: "小鸟飞飞",
+    en: "SKY HOP",
+    category: "街机",
+    players: "单人",
+    description: "轻点一下拍翅膀，找准空隙穿过水管。",
+    rule: "点击游戏区域、轻触屏幕或按空格 / 上方向键让小鸟拍翅膀。小鸟会持续下落，穿过上下水管之间的空隙得 1 分；碰到水管、地面或飞出顶部即结束。得分越高水管移动越快，最高分保存在当前浏览器。",
+    color: "mint",
+    art: "skyhop",
+    // 延迟加载街机组件，避免大厅预载动画循环。
+    component: defineAsyncComponent(() => import("./skyhop/Skyhop.vue")),
+  },
+  {
     id: "gomoku",
     name: "五子棋",
     en: "GOMOKU",
@@ -281,6 +294,34 @@ export const games: Game[] = [
     color: "peach",
     art: "memory",
     component: defineAsyncComponent(() => import("./memory/Memory.vue")),
+  },
+  {
+    id: "lightsout",
+    name: "熄灯谜阵",
+    en: "LIGHTS OUT",
+    category: "益智",
+    players: "单人",
+    description: "每按一格，周围的灯也跟着翻转。",
+    rule: "选择 5×5、6×6 或 7×7 棋盘。点击一格会翻转它以及上下左右相邻的灯；随机谜题由一组合法翻转生成，保证有解。把所有灯熄灭即可通关，支持撤销和重新出题，当前浏览器会记录各尺寸的最少步数。",
+    color: "lavender",
+    art: "lightsout",
+    // 延迟加载独立的熄灯谜题界面。
+    component: defineAsyncComponent(
+      () => import("./lightsout/LightsOut.vue"),
+    ),
+  },
+  {
+    id: "reaction",
+    name: "反应快手",
+    en: "QUICK REACTION",
+    category: "益智",
+    players: "单人",
+    description: "等信号亮起，看看你的手速有多快。",
+    rule: "点击测试区开始，等待随机出现的绿色信号后立刻点击；信号出现前抢按会重试当前轮。完成五轮后显示平均反应时间，并在当前浏览器保存最佳成绩。",
+    color: "peach",
+    art: "reaction",
+    // 延迟加载反应计时界面。
+    component: defineAsyncComponent(() => import("./reaction/Reaction.vue")),
   },
   {
     id: "tic",
