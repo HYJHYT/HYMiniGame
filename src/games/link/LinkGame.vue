@@ -11,6 +11,10 @@ import {
   type Point,
 } from "./engine";
 import { readRecord, saveRecord } from "../../shared/storage";
+import GameModeSelector, { type GameMode } from "../../shared/GameModeSelector.vue";
+import LevelPicker from "../../shared/LevelPicker.vue";
+import { readUnlockedLevel, unlockNextLevel } from "../../shared/levelProgress";
+import { LINK_LEVELS } from "./levels";
 const symbols = [
   "🍋",
   "🍒",
@@ -26,12 +30,17 @@ const symbols = [
   "🍎",
 ];
 const board = ref(createBoard()),
+  cols = ref(COLS),
+  rows = ref(ROWS),
   selected = ref(-1),
   hint = ref<number[]>([]),
   path = ref<Point[]>([]),
   message = ref("选择两个相同图案，最多转两次弯。"),
   elapsed = ref(0),
-  best = ref(readRecord("link-time"));
+  best = ref(readRecord("link-time")),
+  playMode = ref<GameMode>("free"),
+  currentLevel = ref(1),
+  unlockedLevel = ref(readUnlockedLevel("link", LINK_LEVELS.length));
 let started: number | null = null,
   animation: ReturnType<typeof setTimeout> | undefined,
   timer: ReturnType<typeof setInterval> | undefined;
@@ -41,6 +50,12 @@ const remaining = computed(() => board.value.filter(Boolean).length / 2);
 const line = computed(() =>
   path.value.map((p) => `${p.x + 0.5},${p.y + 0.5}`).join(" "),
 );
+// 按当前模式读取本局应该展示的最佳用时。
+function readBest(): number {
+  return playMode.value === "levels"
+    ? readRecord(`link-level-time-${currentLevel.value}`)
+    : readRecord("link-time");
+}
 // 格式化用时，精确到十分之一秒。
 function formatTime(value: number): string {
   return `${(value / 1000).toFixed(1)} 秒`;
@@ -57,19 +72,45 @@ function updateTime(): void {
 // 清除状态并创建全新棋盘，取消上一局尚未完成的消除动画。
 function reset(): void {
   clearTimeout(animation);
-  board.value = createBoard();
+  board.value = createBoard(cols.value, rows.value);
   selected.value = -1;
   hint.value = [];
   path.value = [];
   elapsed.value = 0;
   started = null;
   message.value = "选择两个相同图案，最多转两次弯。";
+  best.value = readBest();
+}
+// 进入指定的已解锁关卡并按关卡尺寸生成棋盘。
+function startLevel(level: number): void {
+  if (level < 1 || level > unlockedLevel.value || level > LINK_LEVELS.length)
+    return;
+  currentLevel.value = level;
+  const config = LINK_LEVELS[level - 1]!;
+  cols.value = config.cols;
+  rows.value = config.rows;
+  reset();
+}
+// 切换自由练习或关卡闯关模式。
+function changeMode(nextMode: GameMode): void {
+  playMode.value = nextMode;
+  if (nextMode === "levels") startLevel(unlockedLevel.value);
+  else {
+    cols.value = COLS;
+    rows.value = ROWS;
+    reset();
+  }
+}
+// 进入刚刚解锁的下一关。
+function nextLevel(): void {
+  if (currentLevel.value < LINK_LEVELS.length)
+    startLevel(currentLevel.value + 1);
 }
 // 自动或手动洗牌均保留剩余图块、空位与本局计时。
 function shuffle(): void {
   if (path.value.length || !remaining.value) return;
   start();
-  board.value = shuffleBoard(board.value);
+  board.value = shuffleBoard(board.value, cols.value, rows.value);
   selected.value = -1;
   hint.value = [];
   message.value = "已洗牌，可以继续配对。";
@@ -78,10 +119,10 @@ function shuffle(): void {
 function showHint(): void {
   if (path.value.length || !remaining.value) return;
   start();
-  const pair = findPair(board.value);
+  const pair = findPair(board.value, cols.value, rows.value);
   if (!pair) {
     shuffle();
-    hint.value = findPair(board.value) ?? [];
+    hint.value = findPair(board.value, cols.value, rows.value) ?? [];
   } else hint.value = pair;
   selected.value = -1;
   message.value = "试试这两个高亮的图案。";
@@ -96,11 +137,22 @@ function removePair(a: number, b: number): void {
     elapsed.value = Math.max(1, performance.now() - started!);
     if (!best.value || elapsed.value < best.value) {
       best.value = elapsed.value;
-      saveRecord("link-time", best.value);
+      saveRecord(
+        playMode.value === "levels"
+          ? `link-level-time-${currentLevel.value}`
+          : "link-time",
+        best.value,
+      );
     }
+    if (playMode.value === "levels")
+      unlockedLevel.value = unlockNextLevel(
+        "link",
+        currentLevel.value,
+        LINK_LEVELS.length,
+      );
     message.value = "全部消除，通关成功！";
-  } else if (!findPair(board.value)) {
-    board.value = shuffleBoard(board.value);
+  } else if (!findPair(board.value, cols.value, rows.value)) {
+    board.value = shuffleBoard(board.value, cols.value, rows.value);
     message.value = "没有可消除配对，已自动洗牌。";
   } else message.value = "配对成功，继续寻找！";
 }
@@ -118,7 +170,7 @@ function select(index: number): void {
     return;
   }
   const a = selected.value,
-    route = findPath(board.value, a, index);
+    route = findPath(board.value, a, index, cols.value, rows.value);
   if (!route) {
     selected.value = index;
     message.value = "这两个暂时连不上，换一对试试。";
@@ -139,23 +191,57 @@ onUnmounted(() => {
 });
 </script>
 <template>
+  <GameModeSelector
+    :model-value="playMode"
+    @update:model-value="changeMode"
+  />
+  <LevelPicker
+    v-if="playMode === 'levels'"
+    :total="LINK_LEVELS.length"
+    :unlocked="unlockedLevel"
+    :current="currentLevel"
+    @select="startLevel"
+  />
   <div class="game-status">
     <strong aria-live="polite">{{
-      remaining ? `剩余 ${remaining} / 24 对` : "全部消除！"
+      remaining
+        ? playMode === "levels"
+          ? `第 ${currentLevel} 关 · 剩余 ${remaining} / ${cols * rows / 2} 对`
+          : `剩余 ${remaining} / ${cols * rows / 2} 对`
+        : playMode === "levels"
+          ? `第 ${currentLevel} 关完成！`
+          : "全部消除！"
     }}</strong
-    ><el-button @click="reset">重新开始</el-button>
+    ><div class="link-status-actions">
+      <el-button @click="reset">重新开始</el-button>
+      <el-button
+        v-if="playMode === 'levels' && !remaining && currentLevel < LINK_LEVELS.length"
+        type="primary"
+        @click="nextLevel"
+        >下一关</el-button
+      >
+    </div>
   </div>
   <div class="link-metrics">
     <span>用时 {{ formatTime(elapsed) }}</span
     ><span>最佳 {{ best ? formatTime(best) : "等你创造" }}</span>
   </div>
-  <div class="link-board" role="group" aria-label="连连看棋盘，8 列 6 行">
+  <div
+    class="link-board"
+    :style="{
+      '--link-cols': cols + 2,
+      '--link-rows': rows + 2,
+      aspectRatio: `${cols + 2} / ${rows + 2}`,
+    }"
+    role="group"
+    :aria-label="`连连看棋盘，${cols} 列 ${rows} 行`"
+  >
     <button
       v-for="(cell, index) in board"
       :key="index"
       :style="{
-        gridColumn: position(index).x + 1,
-        gridRow: position(index).y + 1,
+        gridColumn: position(index, cols).x + 1,
+        gridRow: position(index, cols).y + 1,
       }"
       :class="{
         empty: !cell,
@@ -163,13 +249,13 @@ onUnmounted(() => {
         hinted: hint.includes(index),
       }"
       :disabled="!cell || !!path.length"
-      :aria-label="`第 ${Math.floor(index / COLS) + 1} 行 ${(index % COLS) + 1} 列，${cell ? symbols[cell - 1] : '已消除'}`"
+      :aria-label="`第 ${Math.floor(index / cols) + 1} 行 ${(index % cols) + 1} 列，${cell ? symbols[cell - 1] : '已消除'}`"
       :aria-pressed="selected === index"
       @click="select(index)"
     >
       {{ cell ? symbols[cell - 1] : "" }}
     </button>
-    <svg :viewBox="`0 0 ${COLS + 2} ${ROWS + 2}`" aria-hidden="true">
+    <svg :viewBox="`0 0 ${cols + 2} ${rows + 2}`" aria-hidden="true">
       <polyline
         v-if="path.length"
         :points="line"
@@ -191,6 +277,7 @@ onUnmounted(() => {
   <p class="link-message" role="status">{{ message }}</p>
   <p class="game-note">
     最多两次转弯 · 可沿棋盘外圈绕行 · 不限时<br />第一次操作开始计时，提示和洗牌不重置用时
+    <span v-if="playMode === 'levels' && !remaining && currentLevel === LINK_LEVELS.length"> · 全部关卡完成！</span>
   </p>
 </template>
 <style scoped>
@@ -203,9 +290,8 @@ onUnmounted(() => {
 }
 .link-board {
   display: grid;
-  grid-template-columns: repeat(10, minmax(0, 1fr));
-  grid-template-rows: repeat(8, minmax(0, 1fr));
-  aspect-ratio: 10/8;
+  grid-template-columns: repeat(var(--link-cols), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--link-rows), minmax(0, 1fr));
   position: relative;
   max-width: 580px;
   margin: 18px auto 0;
@@ -248,6 +334,10 @@ onUnmounted(() => {
   color: #647955;
   min-height: 22px;
   line-height: 1.7;
+}
+.link-status-actions {
+  display: flex;
+  gap: 6px;
 }
 @media (max-width: 460px) {
   .link-board button {

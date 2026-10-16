@@ -858,9 +858,9 @@ footer {
 }
 .memory-board {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 12px;
-  max-width: 400px;
+  grid-template-columns: repeat(var(--memory-columns, 4), minmax(0, 1fr));
+  gap: 10px;
+  max-width: 520px;
   margin: auto;
 }
 .memory-board button {
@@ -869,7 +869,7 @@ footer {
   background: #799575;
   color: #e9edcc;
   border-radius: 12px;
-  font-size: 35px;
+  font-size: clamp(18px, 5vw, 35px);
   transition:
     background 0.2s,
     transform 0.2s;
@@ -1150,7 +1150,7 @@ footer {
     gap: 8px;
   }
   .memory-board button {
-    font-size: 29px;
+    font-size: clamp(18px, 6vw, 29px);
   }
   .game-actions {
     gap: 6px;
