@@ -272,6 +272,19 @@ export const games: Game[] = [
     component: defineAsyncComponent(() => import("./dino/Dino.vue")),
   },
   {
+    id: "shaft",
+    name: "小朋友下楼梯",
+    en: "一层一层向下闯",
+    category: "街机",
+    players: "单人",
+    description: "躲开尖刺平台，找准落点，一路向下。",
+    rule: "开局前四层为安全宽平台。按住 ← / → 或 A / D 移动，也可按住场地下方的左右按钮。角色会自动下落；落到平台后按 ↓ / S 或点击下落按钮可穿过平台，也可以左右移向空隙。普通平台可恢复生命，易碎平台落地后消失，尖刺平台会造成伤害，弹簧平台会把你弹起，移动平台会横向滑动。顶部锯齿固定，平台会持续上升并逐渐加速。碰到顶部锯齿、掉出画面底部或生命耗尽都会结束。按 P 或按钮暂停，最高下楼层数保存在当前浏览器。",
+    color: "sand",
+    art: "shaft",
+    // 延迟加载下楼闯关组件，保持大厅首次加载轻量。
+    component: defineAsyncComponent(() => import("./shaft/NShaft.vue")),
+  },
+  {
     id: "skyhop",
     name: "小鸟飞飞",
     en: "SKY HOP",

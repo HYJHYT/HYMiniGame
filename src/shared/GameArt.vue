@@ -73,6 +73,9 @@ defineProps<{ type: string }>();
     <div v-else-if="type === 'skyhop'" class="art-skyhop">
       <span>🐦</span><i></i><i></i><b>☀</b>
     </div>
+    <div v-else-if="type === 'shaft'" class="art-shaft">
+      <i></i><i></i><i></i><b>☺</b>
+    </div>
     <div v-else-if="type === 'lightsout'" class="art-lightsout">
       <span v-for="n in 9" :key="n" :class="{ lit: [1, 3, 5, 8].includes(n) }"></span>
     </div>
@@ -687,6 +690,47 @@ defineProps<{ type: string }>();
   top: 2px;
   color: #e6c777;
   font-size: 26px;
+}
+.art-shaft {
+  position: relative;
+  width: 126px;
+  height: 132px;
+  border-right: 5px solid #c3d0b7;
+  border-left: 5px solid #c3d0b7;
+  background: linear-gradient(180deg, #f5f4e5, #e5ecd9);
+  transform: perspective(180px) rotateX(4deg) rotate(-5deg);
+}
+.art-shaft i {
+  position: absolute;
+  left: 18px;
+  width: 80px;
+  height: 10px;
+  border-radius: 6px;
+  background: #86a476;
+  box-shadow: 0 3px #566e4d;
+}
+.art-shaft i:nth-child(1) {
+  top: 23px;
+  left: 32px;
+  width: 66px;
+}
+.art-shaft i:nth-child(2) {
+  top: 63px;
+  left: 10px;
+}
+.art-shaft i:nth-child(3) {
+  top: 103px;
+  left: 37px;
+  width: 65px;
+  background: #c7a565;
+}
+.art-shaft b {
+  position: absolute;
+  top: 42px;
+  left: 64px;
+  color: #d3985b;
+  font-size: 28px;
+  text-shadow: 1px 2px #fff8e8;
 }
 .art-lightsout {
   display: grid;
