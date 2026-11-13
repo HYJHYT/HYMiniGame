@@ -4,3 +4,4 @@ dist/
 .smoke*
 .local-tests/
 /src/games/puzzle/images/
+.idea/*
