@@ -3,3 +3,4 @@ dist/
 *.tsbuildinfo
 .smoke*
 .local-tests/
+/src/games/puzzle/images/
