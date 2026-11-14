@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
+import CompanionPanel from "./ai/components/CompanionPanel.vue";
+import { installCompanion, bumpGameVersion } from "./ai/useCompanion";
+import { activeGameName } from "./ai/session";
 import {
   Search,
   ArrowLeft,
@@ -13,10 +16,20 @@ import { games, type Game } from "./games/registry";
 import GameArt from "./shared/GameArt.vue";
 import { useAppearance } from "./shared/useAppearance";
 const { appearance, toggleAppearance } = useAppearance();
+installCompanion();
 const category = ref("全部游戏"),
   search = ref(""),
   active = ref<Game | null>(null),
   categories = ["全部游戏", "街机", "棋盘", "益智"];
+// 全局助手不随游戏卸载；切换入口立即作废旧游戏请求。
+watch(
+  active,
+  (game) => {
+    activeGameName.value = game?.name ?? "";
+    bumpGameVersion();
+  },
+  { flush: "sync" },
+);
 // 按分类与名称实时筛选游戏。
 const filtered = computed(() =>
   games.filter(
@@ -58,7 +71,9 @@ function clearFilter() {
           round
           circle
           :icon="appearance === 'light' ? Moon : Sunny"
-          :aria-label="appearance === 'light' ? '切换到深色模式' : '切换到浅色模式'"
+          :aria-label="
+            appearance === 'light' ? '切换到深色模式' : '切换到浅色模式'
+          "
           :title="appearance === 'light' ? '切换到深色模式' : '切换到浅色模式'"
           @click="toggleAppearance"
         />
@@ -162,8 +177,9 @@ function clearFilter() {
               </div>
               <p>{{ game.description }}</p>
               <div class="card-bottom">
-                <span>{{ game.category }}</span
-                ><span>开始游戏 <span class="mini-arrow">→</span></span>
+                <span>{{ game.category }}</span><span
+                  >开始游戏 <span class="mini-arrow">→</span></span
+                >
               </div>
             </div>
           </button>
@@ -219,6 +235,7 @@ function clearFilter() {
         </aside>
       </div>
     </main>
+    <CompanionPanel />
     <footer>
       <span class="footer-brand">✳ 玩一会.</span
       ><span>一点小快乐，随时在这里。</span

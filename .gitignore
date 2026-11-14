@@ -5,3 +5,6 @@ dist/
 .local-tests/
 /src/games/puzzle/images/
 .idea/*
+.env
+.env.*
+!.env.example

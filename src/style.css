@@ -831,6 +831,14 @@ footer {
 .intersection.marked .stone {
   opacity: 0.35;
 }
+/* AI建议仅标记空位，复用围棋死子标记时不改变已有棋子样式。 */
+.intersection.marked .ghost {
+  width: 65%;
+  height: 65%;
+  border: 2px dashed #356d52;
+  border-radius: 50%;
+  background: #d8edb588;
+}
 .intersection:hover:enabled .ghost {
   width: 70%;
   height: 70%;
