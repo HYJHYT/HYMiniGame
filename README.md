@@ -38,7 +38,7 @@ Key 仅保存在当前页面内存中，刷新即清除；普通模型偏好保�
 
 ### 验证
 
-`npm run build` 检查前后端类型并构建。AI 冒烟脚本位于忽略目录 `.local-tests/ai-smoke.mjs`（协议、权限、旧状态和错误恢复）与 `.local-tests/ai-ui.mjs`（页面、工具、拖动、移动端和回归）。页面脚本需要5175端口的开发服务和该目录中的 Playwright。真实三家连接需使用各自的有效 Key；模拟请求通过不等于真实模型连接通过。
+`npm run build` 检查前后端类型并构建。AI 冒烟脚本位于忽略目录 `.local-tests/ai-smoke.mjs`（协议、权限、旧状态和错误恢复）、`.local-tests/ai-reply-smoke.mjs`（内部协议与工具结果不进入聊天及历史）与 `.local-tests/ai-ui.mjs`（页面、工具、拖动、移动端和回归）。页面脚本需要5175端口的开发服务和该目录中的 Playwright。真实三家连接需使用各自的有效 Key；模拟请求通过不等于真实模型连接通过。
 
 ## 游戏
 

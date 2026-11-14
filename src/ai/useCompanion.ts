@@ -8,6 +8,7 @@ import {
   type ToolContext,
 } from "./gameAdapter.ts";
 import * as session from "./session.ts";
+import { userReplyText } from "./replyText.ts";
 
 let controller: AbortController | null = null;
 let testController: AbortController | null = null;
@@ -263,7 +264,7 @@ async function run(
   ];
   if (!alreadyDisplayed && purpose !== "opponent" && purpose !== "event")
     session.addEntry("user", text);
-  let actionSummary = "";
+  const toolResults: unknown[] = [];
   let committed = false;
   const timer = setTimeout(() => current.abort(), 75_000);
   try {
@@ -299,14 +300,18 @@ async function run(
         if (target && !ctx?.consumed)
           throw new Error("模型没有完成请求的工具调用，请重试或更换模型。");
         const response =
-          message.content?.trim() ||
-          (actionSummary ? "这一步已完成。" : "模型没有返回文字，请重试。");
+          userReplyText(message.content, toolResults) ||
+          (committed
+            ? purpose === "hint"
+              ? "提示已标出，你可以自己决定下一步。"
+              : "这一步已完成。"
+            : "这次没有生成可显示的回复，请重试。");
         session.addEntry("assistant", response);
         session.history.push(
           { role: "user", content: text },
           {
             role: "assistant",
-            content: `${actionSummary ? `实际工具结果：${actionSummary}\n` : ""}${response}`,
+            content: response,
           },
         );
         session.history.splice(0, Math.max(0, session.history.length - 12));
@@ -344,6 +349,7 @@ async function run(
           tool_call_id: call.id,
           content: JSON.stringify(result),
         });
+        toolResults.push(result);
         if (
           result.ok &&
           ["play_user_move", "play_opponent_move", "show_hint"].includes(
@@ -351,7 +357,6 @@ async function run(
           )
         ) {
           committed = true;
-          actionSummary = JSON.stringify(result.data);
           const a = JSON.parse(call.function.arguments);
           session.addEntry(
             "notice",
