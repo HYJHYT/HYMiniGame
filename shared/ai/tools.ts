@@ -9,20 +9,14 @@ const empty = {
 const action = {
   type: "object",
   properties: {
-    row: {
-      type: "integer",
-      minimum: 1,
-      maximum: 15,
-      description: "行号，从1开始",
-    },
-    col: {
-      type: "integer",
-      minimum: 1,
-      maximum: 15,
-      description: "列号，从1开始",
+    actionId: {
+      type: "string",
+      maxLength: 100,
+      description:
+        "从当前 legalActions 列表中原样选择的 id，禁止猜测或沿用旧局面编号",
     },
   },
-  required: ["row", "col"],
+  required: ["actionId"],
   additionalProperties: false,
 };
 // 模型工具声明与执行端使用同一名称；参数仍需在浏览器执行前再次校验。
@@ -37,7 +31,7 @@ export const TOOL_DEFINITIONS: Record<
     type: "function",
     function: {
       name: "get_game_state",
-      description: "读取当前游戏、规则、完整棋盘、回合和结果；坐标从1开始。",
+      description: "读取当前游戏、规则、完整棋盘、双方身份、阶段和结果。",
       parameters: empty,
     },
   },
@@ -45,7 +39,7 @@ export const TOOL_DEFINITIONS: Record<
     type: "function",
     function: {
       name: "get_legal_actions",
-      description: "读取当前回合的所有合法落点；合法不代表最优。",
+      description: "读取当前回合所有合法动作的 id 和说明；合法不代表最优。",
       parameters: empty,
     },
   },
@@ -56,8 +50,11 @@ export const TOOL_DEFINITIONS: Record<
       description: "应用户要求展示一条建议，只高亮，不落子。",
       parameters: {
         type: "object",
-        properties: { action, explanation: { type: "string", maxLength: 600 } },
-        required: ["action", "explanation"],
+        properties: {
+          ...action.properties,
+          explanation: { type: "string", maxLength: 600 },
+        },
+        required: ["actionId", "explanation"],
         additionalProperties: false,
       },
     },
@@ -66,7 +63,8 @@ export const TOOL_DEFINITIONS: Record<
     type: "function",
     function: {
       name: "play_opponent_move",
-      description: "AI对战中代表白方执行一步；仅在白方回合允许。",
+      description:
+        "AI对战中代表 opponentSide 执行一个合法动作，仅限自己的回合。",
       parameters: action,
     },
   },

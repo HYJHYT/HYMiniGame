@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import BattleMode from "../../shared/BattleMode.vue";
+import { useBoardCompanion, cellAction } from "../../ai/useBoardCompanion";
+import AiBattleNote from "../../ai/components/AiBattleNote.vue";
+
 import { useComputerTurn } from "../../shared/useComputerTurn";
 import { chooseMove } from "./ai";
 import {
@@ -42,6 +45,7 @@ function playerName(value: Player): string {
 }
 // 生成当前回合或终局结果。
 const status = computed(() => {
+  if (aiTurn.value) return "轮到 AI 白棋…";
   if (computerTurn.value) return "电脑思考中…";
   if (!finished.value) return `轮到${playerName(player.value)}落子`;
   const { black, white } = counts.value;
@@ -73,11 +77,12 @@ function applyMove(index: number): void {
     : move.passed
       ? `${playerName(move.passed)}无合法落点，自动跳过；${playerName(move.nextPlayer)}继续。`
       : `本手翻转 ${move.flipped} 颗棋子。`;
+  changed();
   scheduleComputer();
 }
 // 玩家只能在自己的回合点击落子。
 function play(index: number): void {
-  if (computerTurn.value) return;
+  if (computerTurn.value || aiTurn.value) return;
   applyMove(index);
 }
 // 延迟结束后重新核对回合，通过统一入口落子并自动衔接连续电脑回合。
@@ -94,11 +99,41 @@ function reset(): void {
   last.value = -1;
   finished.value = false;
   notice.value = "";
+  changed();
 }
+// 自动跳过无着方由原规则引擎负责，下一方可仍是AI。
+const { aiTurn, hintTargets, hintText, changed } = useBoardCompanion({
+  game: "reversi",
+  rules:
+    "8×8黑白棋，1黑先手、2白；夹住翻子，无合法着自动跳过，双方无着按子数判胜。",
+  sides: ["黑棋", "白棋"],
+  mode,
+  turn: () => player.value,
+  result: () =>
+    !finished.value
+      ? null
+      : counts.value.black === counts.value.white
+        ? "平局"
+        : `${counts.value.black > counts.value.white ? "黑棋" : "白棋"}获胜`,
+  state: () => ({
+    size: SIZE,
+    board: board.value,
+    counts: counts.value,
+    lastMove: last.value,
+  }),
+  actions: () =>
+    legalMoves(board.value, player.value).map((i) => cellAction(i, SIZE)),
+  apply: applyMove,
+  fallback: () => {
+    const i = chooseMove(board.value, player.value);
+    return i === null ? null : cellAction(i, SIZE).id;
+  },
+});
 </script>
 
 <template>
-  <BattleMode v-model="mode" @change="reset" />
+  <BattleMode v-model="mode" ai-enabled @change="reset" />
+  <AiBattleNote :mode="mode" :ai-turn="aiTurn" side="白棋" :hint="hintText" />
   <div class="game-status">
     <strong aria-live="polite">{{ status }}</strong>
     <el-button @click="reset">重新开始</el-button>
@@ -111,7 +146,13 @@ function reset(): void {
     >
     <span :class="{ active: !finished && player === 2 }"
       ><i class="disc white"></i
-      >{{ mode === "computer" ? "电脑 · 白棋" : "白棋" }}
+      >{{
+        mode === "ai"
+          ? "AI · 白棋"
+          : mode === "computer"
+            ? "电脑 · 白棋"
+            : "白棋"
+      }}
       <b>{{ counts.white }}</b></span
     >
   </div>
@@ -119,9 +160,13 @@ function reset(): void {
     <button
       v-for="(cell, index) in board"
       :key="index"
-      :class="{ legal: moves.includes(index), last: last === index }"
+      :class="{
+        legal: moves.includes(index),
+        last: last === index,
+        'ai-hint': hintTargets.includes(index),
+      }"
       :aria-label="cellLabel(index)"
-      :disabled="computerTurn || !moves.includes(index)"
+      :disabled="computerTurn || aiTurn || !moves.includes(index)"
       @click="play(index)"
     >
       <span
@@ -137,7 +182,13 @@ function reset(): void {
   </p>
   <p class="game-note">
     黑棋先手 · 棋多者胜 ·
-    {{ mode === "computer" ? "你执黑，电脑执白" : "本地双人" }}
+    {{
+      mode === "ai"
+        ? "你执黑，AI执白"
+        : mode === "computer"
+          ? "你执黑，电脑执白"
+          : "本地双人"
+    }}
   </p>
 </template>
 

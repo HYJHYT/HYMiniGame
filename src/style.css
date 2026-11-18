@@ -1176,6 +1176,19 @@ footer {
     display: none;
   }
 }
+/* 各棋盘的AI建议统一强调起点与终点，不覆盖原有选中和上一步样式。 */
+.tic-board button.ai-hint,
+.chess-board button.ai-hint,
+.reversi-board button.ai-hint,
+.connect4-cell.ai-hint {
+  outline: 3px dashed #d18b43;
+  outline-offset: -4px;
+}
+.checkers-cell.ai-hint .checkers-hole {
+  stroke: #d18b43;
+  stroke-width: 3;
+  stroke-dasharray: 4 2;
+}
 @media (prefers-reduced-motion: reduce) {
   * {
     scroll-behavior: auto !important;

@@ -65,7 +65,7 @@ export const contextVersion = ref(0);
 export const entries = ref<ChatEntry[]>([
   {
     role: "assistant",
-    text: "你好，我是 AI 玩伴。可以陪你聊天，也可以在五子棋里和你对战、给提示，或应你要求代走一步。先在设置中连接模型吧。",
+    text: "你好，我是 AI 玩伴。可以陪你聊天，也可以在棋类游戏中和你对战、给提示，或应你要求代走一步。先在设置中连接模型吧。",
   },
 ]);
 export const history: WireMessage[] = [];

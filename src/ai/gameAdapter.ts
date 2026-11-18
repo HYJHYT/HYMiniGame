@@ -1,8 +1,8 @@
 import type { ToolName } from "../../shared/ai/contracts.ts";
 
-export interface PlaceAction {
-  row: number;
-  col: number;
+export interface LegalAction {
+  id: string;
+  label: string;
 }
 export interface GameSnapshot {
   game: string;
@@ -13,12 +13,8 @@ export interface GameSnapshot {
   opponentSide: number | null;
   result: string | null;
   rules: string;
-}
-// 棋盘细节留在游戏专属快照中，通用会话只读取公共字段。
-export interface GomokuSnapshot extends GameSnapshot {
-  size: number;
-  board: number[][];
-  lastMove: PlaceAction | null;
+  canAct?: boolean;
+  [key: string]: unknown;
 }
 export interface ToolResult {
   ok: boolean;
@@ -27,9 +23,9 @@ export interface ToolResult {
 }
 export interface GameAdapter {
   snapshot(): GameSnapshot;
-  legalActions(): PlaceAction[];
-  showHint(action: PlaceAction, explanation: string): ToolResult;
-  commit(action: PlaceAction, side: number, version: number): ToolResult;
+  legalActions(): LegalAction[];
+  showHint(actionId: string, explanation: string): ToolResult;
+  commit(actionId: string, side: number, version: number): ToolResult;
   clearHint(): void;
   fallback(version: number): ToolResult;
 }
@@ -58,16 +54,6 @@ export function availableTools(
   if (purpose === "assist") names.push("play_user_move");
   if (purpose === "opponent") names.push("play_opponent_move");
   return names;
-}
-
-// 严格限定行列参数；坐标使用玩家可见的1起始编号。
-function parseAction(value: unknown): PlaceAction | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const a = value as Record<string, unknown>;
-  if (Object.keys(a).some((k) => !["row", "col"].includes(k))) return null;
-  return Number.isInteger(a.row) && Number.isInteger(a.col)
-    ? { row: a.row as number, col: a.col as number }
-    : null;
 }
 
 // 在同一同步调用内检查权限和提交；重复工具调用不能跨回合执行。
@@ -104,27 +90,41 @@ export function executeGameTool(
   if (ctx.consumed)
     return toolError("ALREADY_APPLIED", "本次提示或操作已经完成。");
   if (snapshot.result) return toolError("GAME_OVER", "游戏已经结束。");
+  if (snapshot.canAct === false)
+    return toolError(
+      "PHASE_NOT_PLAYABLE",
+      "当前阶段需要玩家确认，不能执行棋步。",
+    );
+  if (snapshot.turn !== ctx.side)
+    return toolError("NOT_YOUR_TURN", "当前不是这一方行棋。");
+  // 动作编号必须来自当前合法列表，模型不能直接拼装棋盘数据。
+  if (!args || typeof args !== "object" || Array.isArray(args))
+    return toolError("INVALID_ARGUMENTS", "操作需要合法动作编号。");
+  const data = args as Record<string, unknown>;
+  if (
+    typeof data.actionId !== "string" ||
+    !data.actionId ||
+    data.actionId.length > 100
+  )
+    return toolError("INVALID_ARGUMENTS", "操作需要合法动作编号。");
   if (name === "show_hint") {
-    const data = args as { action?: unknown; explanation?: unknown } | null;
-    const action = parseAction(data?.action);
+    if (snapshot.mode !== "local" && ctx.side !== snapshot.userSide)
+      return toolError("NOT_YOUR_TURN", "请等待对手完成后再请求提示。");
     if (
-      !data ||
       Object.keys(data).some(
-        (key) => !["action", "explanation"].includes(key),
+        (key) => !["actionId", "explanation"].includes(key),
       ) ||
-      !action ||
       typeof data.explanation !== "string" ||
       !data.explanation.trim() ||
       data.explanation.length > 600
     )
-      return toolError("INVALID_ARGUMENTS", "提示需要合法坐标和简短说明。");
-    const result = ctx.adapter.showHint(action, data.explanation);
+      return toolError("INVALID_ARGUMENTS", "提示需要合法动作编号和简短说明。");
+    const result = ctx.adapter.showHint(data.actionId, data.explanation);
     if (result.ok) ctx.consumed = true;
     return result;
   }
-  const action = parseAction(args);
-  if (!action)
-    return toolError("INVALID_ARGUMENTS", "落子参数只能包含整数行列。");
+  if (Object.keys(data).some((key) => key !== "actionId"))
+    return toolError("INVALID_ARGUMENTS", "走棋参数只能包含动作编号。");
   if (
     name === "play_opponent_move" &&
     (snapshot.mode !== "ai" || ctx.side !== snapshot.opponentSide)
@@ -132,7 +132,13 @@ export function executeGameTool(
     return toolError("NOT_YOUR_TURN", "当前不是AI对手回合。");
   if (name === "play_user_move" && ctx.purpose !== "assist")
     return toolError("ASSIST_NOT_AUTHORIZED", "未获得本次代玩权限。");
-  const result = ctx.adapter.commit(action, ctx.side, ctx.version);
+  if (
+    name === "play_user_move" &&
+    snapshot.mode !== "local" &&
+    ctx.side !== snapshot.userSide
+  )
+    return toolError("NOT_YOUR_TURN", "不能代替对手行棋。");
+  const result = ctx.adapter.commit(data.actionId, ctx.side, ctx.version);
   if (result.ok) ctx.consumed = true;
   return result;
 }

@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import BattleMode from "../../shared/BattleMode.vue";
+import { useBoardCompanion } from "../../ai/useBoardCompanion";
+import AiBattleNote from "../../ai/components/AiBattleNote.vue";
+
 import GameModeSelector, {
   type GameMode,
 } from "../../shared/GameModeSelector.vue";
@@ -66,6 +69,7 @@ const status = computed(() => {
   }
   if (winner.value) return `${winner.value === 1 ? "红棋" : "黄棋"}获胜！`;
   if (!validColumns.value.length) return "棋盘已满，本局平局。";
+  if (aiTurn.value) return "轮到 AI 黄棋…";
   if (computerTurn.value) return "电脑思考中…";
   return `轮到${player.value === 1 ? "红棋" : "黄棋"}落子`;
 });
@@ -90,12 +94,13 @@ function applyMove(column: number): void {
   if (move.winningLine.length) winner.value = player.value;
   else if (getValidColumns(move.board).length)
     player.value = player.value === 1 ? 2 : 1;
+  changed();
   scheduleComputer();
 }
 
 // 玩家点击列后落子，电脑回合时忽略玩家输入。
 function play(column: number): void {
-  if (computerTurn.value) return;
+  if (computerTurn.value || aiTurn.value) return;
   if (playMode.value === "levels") {
     if (levelSolved.value) return;
     const level = CONNECT_FOUR_LEVELS[currentLevel.value - 1]!;
@@ -115,6 +120,7 @@ function play(column: number): void {
       currentLevel.value,
       CONNECT_FOUR_LEVELS.length,
     );
+    changed();
     return;
   }
   applyMove(column);
@@ -137,15 +143,14 @@ function startLevel(level: number): void {
     return;
   cancelComputer();
   currentLevel.value = level;
-  board.value = createBoardFromColumns(
-    CONNECT_FOUR_LEVELS[level - 1]!.columns,
-  );
+  board.value = createBoardFromColumns(CONNECT_FOUR_LEVELS[level - 1]!.columns);
   player.value = 1;
   winner.value = null;
   winningLine.value = [];
   lastMove.value = null;
   levelSolved.value = false;
   levelFeedback.value = "";
+  changed();
 }
 
 // 在自由对战与战术关卡间切换并初始化对应棋盘。
@@ -175,7 +180,43 @@ function reset(): void {
   lastMove.value = null;
   levelSolved.value = false;
   levelFeedback.value = "";
+  changed();
 }
+// 战术关卡保留固定解题流程，仅自由对战开放模型动作。
+const { aiTurn, hintTargets, hintText, changed } = useBoardCompanion({
+  game: "connect4",
+  rules:
+    "6行7列四子棋，1红先手、2黄。每手选择一列落到最低空位，横竖斜连续四子胜，满盘平局。",
+  sides: ["红棋", "黄棋"],
+  mode,
+  turn: () => player.value,
+  canAct: () => playMode.value === "free",
+  result: () =>
+    winner.value
+      ? `${winner.value === 1 ? "红棋" : "黄棋"}获胜`
+      : !validColumns.value.length
+        ? "平局"
+        : null,
+  state: () => ({
+    rows: 6,
+    columns: COLUMNS,
+    board: board.value,
+    phase: playMode.value,
+    lastMove: lastMove.value,
+  }),
+  actions: () =>
+    validColumns.value.map((col) => ({
+      id: `drop:${col + 1}`,
+      label: `第 ${col + 1} 列落子`,
+      value: col,
+      targets: [dropPiece(board.value, col, player.value)!.index],
+    })),
+  apply: applyMove,
+  fallback: () => {
+    const col = chooseMove(board.value, player.value);
+    return col === null ? null : `drop:${col + 1}`;
+  },
+});
 </script>
 
 <template>
@@ -183,7 +224,19 @@ function reset(): void {
     :model-value="playMode"
     @update:model-value="changePlayMode"
   />
-  <BattleMode v-if="playMode === 'free'" v-model="mode" @change="reset" />
+  <BattleMode
+    v-if="playMode === 'free'"
+    v-model="mode"
+    ai-enabled
+    @change="reset"
+  />
+  <AiBattleNote
+    v-if="playMode === 'free'"
+    :mode="mode"
+    :ai-turn="aiTurn"
+    side="黄棋"
+    :hint="hintText"
+  />
   <LevelPicker
     v-if="playMode === 'levels'"
     :total="CONNECT_FOUR_LEVELS.length"
@@ -198,7 +251,11 @@ function reset(): void {
         playMode === "levels" ? "重试本关" : "重新开始"
       }}</el-button>
       <el-button
-        v-if="playMode === 'levels' && levelSolved && currentLevel < CONNECT_FOUR_LEVELS.length"
+        v-if="
+          playMode === 'levels' &&
+          levelSolved &&
+          currentLevel < CONNECT_FOUR_LEVELS.length
+        "
         type="primary"
         @click="nextLevel"
         >下一关</el-button
@@ -234,7 +291,9 @@ function reset(): void {
           ? "残局 · 黄棋"
           : mode === "computer"
             ? "电脑 · 黄棋"
-            : "黄棋"
+            : mode === "ai"
+              ? "AI · 黄棋"
+              : "黄棋"
       }}
     </span>
   </div>
@@ -243,7 +302,11 @@ function reset(): void {
       v-for="column in COLUMNS"
       :key="column"
       :disabled="
-        !validColumns.includes(column - 1) || !!winner || computerTurn || levelSolved
+        !validColumns.includes(column - 1) ||
+        !!winner ||
+        computerTurn ||
+        aiTurn ||
+        levelSolved
       "
       :aria-label="`在第 ${column} 列落子`"
       @click="play(column - 1)"
@@ -256,11 +319,16 @@ function reset(): void {
       :key="index"
       class="connect4-cell"
       :class="{
+        'ai-hint': hintTargets.includes(index),
         'is-winning': winningLine.includes(index),
         'is-last': lastMove === index,
       }"
       :disabled="
-        !validColumns.includes(index % COLUMNS) || !!winner || computerTurn || levelSolved
+        !validColumns.includes(index % COLUMNS) ||
+        !!winner ||
+        computerTurn ||
+        aiTurn ||
+        levelSolved
       "
       :aria-label="cellLabel(index)"
       @click="play(index % COLUMNS)"
@@ -276,7 +344,15 @@ function reset(): void {
   </p>
   <p class="game-note">
     红棋先手 · 横、竖或斜向连成四子即获胜 ·
-    {{ mode === "computer" ? "你执红，电脑执黄" : "本地双人" }}
+    {{
+      playMode === "levels"
+        ? "战术关卡"
+        : mode === "ai"
+          ? "你执红，AI执黄"
+          : mode === "computer"
+            ? "你执红，电脑执黄"
+            : "本地双人"
+    }}
   </p>
 </template>
 
@@ -320,7 +396,9 @@ function reset(): void {
   width: 78%;
   height: 78%;
   border-radius: 50%;
-  box-shadow: inset 0 2px 3px #ffffff99, 1px 3px 4px #162f3040;
+  box-shadow:
+    inset 0 2px 3px #ffffff99,
+    1px 3px 4px #162f3040;
 }
 .connect4-score .connect4-piece {
   width: 21px;
@@ -369,7 +447,9 @@ function reset(): void {
   overflow: hidden;
   border-radius: 22px;
   background: linear-gradient(145deg, #638568, #476d52);
-  box-shadow: 0 7px 18px #274b3030, inset 0 2px 2px #ffffff36;
+  box-shadow:
+    0 7px 18px #274b3030,
+    inset 0 2px 2px #ffffff36;
 }
 .connect4-cell {
   display: grid;

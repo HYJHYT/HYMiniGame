@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { ref, shallowRef, computed } from "vue";
 import BattleMode from "../../shared/BattleMode.vue";
+import { useBoardCompanion } from "../../ai/useBoardCompanion";
+import AiBattleNote from "../../ai/components/AiBattleNote.vue";
+
 import { useWorkerTurn } from "../../shared/useWorkerTurn";
 import type { ChessChoice } from "./ai";
 import {
@@ -97,11 +100,13 @@ function move(from: Square, to: Square, promote?: PieceSymbol): void {
   selected.value = null;
   promotion.value = null;
   version.value++;
+  changed();
   request();
 }
 // 选择己方棋子，合法升变着先等待玩家选后、车、象或马。
 function select(index: number): void {
-  if (done.value || promotion.value || computerTurn.value) return;
+  if (done.value || promotion.value || computerTurn.value || aiTurn.value)
+    return;
   const target = square(index),
     piece = game.value.get(target);
   if (piece?.color === game.value.turn()) {
@@ -110,9 +115,10 @@ function select(index: number): void {
   }
   const candidate = moves.value.find((item) => item.to === target);
   if (!candidate || !selected.value) return;
-  if (candidate.promotion)
+  if (candidate.promotion) {
     promotion.value = { from: selected.value, to: target };
-  else move(selected.value, target);
+    changed();
+  } else move(selected.value, target);
 }
 // 玩家明确选择升变棋子后才完成该步。
 function promote(kind: PieceSymbol): void {
@@ -127,20 +133,58 @@ function reset(): void {
   selected.value = null;
   last.value = [];
   promotion.value = null;
+  changed();
 }
 // 为方格提供坐标和棋子名称。
 function label(index: number): string {
   const p = board.value[index];
   return `${square(index)}，${p ? (p.color === "w" ? "白" : "黑") + NAMES[p.type] : "空位"}`;
 }
+// UCI式动作编号包含升变棋种，易位与吃过路兵完全复用chess.js合法着。
+const { aiTurn, hintTargets, hintText, changed } = useBoardCompanion({
+  game: "chess",
+  rules:
+    "标准国际象棋，1白先手、2黑。支持易位、吃过路兵、升变为后车象马；将死判负，逼和、子力不足、三次重复和五十回合自动和棋。坐标a1至h8。",
+  sides: ["白方", "黑方"],
+  mode,
+  turn: () => {
+    version.value;
+    return game.value.turn() === "w" ? 1 : 2;
+  },
+  result: () => (done.value ? message.value : null),
+  canAct: () => !promotion.value,
+  state: () => {
+    version.value;
+    return {
+      fen: game.value.fen(),
+      pgn: game.value.pgn(),
+      board: game.value.board(),
+      lastMove: last.value,
+    };
+  },
+  actions: () =>
+    game.value.moves({ verbose: true }).map((m) => ({
+      id: `${m.from}${m.to}${m.promotion ?? ""}`,
+      label: `${m.from} → ${m.to}${m.promotion ? ` 升变为${NAMES[m.promotion]}` : ""} (${m.san})`,
+      value: m,
+      targets: [m.from, m.to],
+    })),
+  apply: (m) => move(m.from, m.to, m.promotion),
+});
 </script>
 <template>
-  <BattleMode v-model="mode" @change="reset" />
+  <BattleMode v-model="mode" ai-enabled @change="reset" />
+  <AiBattleNote :mode="mode" :ai-turn="aiTurn" side="黑方" :hint="hintText" />
   <div class="game-status">
     <strong aria-live="polite">{{
-      promotion ? "请选择兵升变的棋子" : computerTurn ? "电脑思考中…" : message
-    }}</strong
-    ><el-button @click="reset">重新开始</el-button>
+      promotion
+        ? "请选择兵升变的棋子"
+        : aiTurn
+          ? "轮到 AI 黑方…"
+          : computerTurn
+            ? "电脑思考中…"
+            : message
+    }}</strong><el-button @click="reset">重新开始</el-button>
   </div>
   <div
     v-if="promotion"
@@ -156,10 +200,11 @@ function label(index: number): string {
     <button
       v-for="(piece, i) in board"
       :key="i"
-      :disabled="done || !!promotion || computerTurn"
+      :disabled="done || !!promotion || computerTurn || aiTurn"
       :aria-label="label(i)"
       :aria-pressed="selected === square(i)"
       :class="{
+        'ai-hint': hintTargets.includes(square(i)),
         dark: (Math.floor(i / 8) + (i % 8)) % 2 === 1,
         selected: selected === square(i),
         legal: moves.some((move) => move.to === square(i)),
@@ -171,16 +216,23 @@ function label(index: number): string {
         v-if="piece"
         class="chess-piece"
         :class="piece.color === 'w' ? 'white-piece' : 'black-piece'"
-        >{{ GLYPHS[piece.color][piece.type] }}</span
-      ><i v-else-if="moves.some((move) => move.to === square(i))"></i
+        >{{ GLYPHS[piece.color][piece.type] }}</span><i
+        v-else-if="moves.some((move) => move.to === square(i))"
+      ></i
       ><small v-if="i % 8 === 0" class="rank">{{ 8 - Math.floor(i / 8) }}</small
       ><small v-if="i >= 56" class="file">{{ "abcdefgh"[i % 8] }}</small>
     </button>
   </div>
   <p class="game-note">
     白方先行 ·
-    {{ mode === "computer" ? "你执白，电脑执黑 · 休闲难度" : "本地双人" }} ·
-    点击棋子查看合法落点<br />支持易位、吃过路兵与升变；三次重复和五十回合自动判和
+    {{
+      mode === "ai"
+        ? "你执白，AI执黑"
+        : mode === "computer"
+          ? "你执白，电脑执黑 · 休闲难度"
+          : "本地双人"
+    }}
+    · 点击棋子查看合法落点<br />支持易位、吃过路兵与升变；三次重复和五十回合自动判和
   </p>
   <p v-if="notice" class="game-note" role="status">{{ notice }}</p>
 </template>

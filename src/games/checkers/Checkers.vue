@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import BattleMode from "../../shared/BattleMode.vue";
+import { useBoardCompanion } from "../../ai/useBoardCompanion";
+import AiBattleNote from "../../ai/components/AiBattleNote.vue";
+
 import { useComputerTurn } from "../../shared/useComputerTurn";
 import { chooseMove } from "./ai";
 import {
@@ -11,6 +14,7 @@ import {
   PLAYER_TWO_HOME,
   createBoard,
   getMoveDestinations,
+  getLegalMoves,
   movePiece,
   type Player,
 } from "./engine";
@@ -96,6 +100,7 @@ const status = computed(() => {
   if (winner.value !== null) {
     return playerName(winner.value) + "获胜！所有棋子都已抵达对侧营地。";
   }
+  if (aiTurn.value) return "轮到 AI 绿色方…";
   if (computerTurn.value) return "电脑思考中…";
   return "轮到" + playerName(player.value) + "走棋";
 });
@@ -113,14 +118,7 @@ function cellLabel(index: number): string {
   if (piece === PLAYER_ONE) state = playerName(PLAYER_ONE) + "棋子";
   else if (piece === PLAYER_TWO) state = playerName(PLAYER_TWO) + "棋子";
   else if (destinations.value.includes(index)) state = "可移动到此处";
-  return (
-    "棋位 " +
-    position.q +
-    "，" +
-    position.r +
-    "，" +
-    state
-  );
+  return "棋位 " + position.q + "，" + position.r + "，" + state;
 }
 
 // 应用合法走子并更新胜负、选择状态与电脑回合。
@@ -137,12 +135,13 @@ function applyMove(from: number, to: number): void {
     result.winner !== null
       ? playerName(result.winner) + "完成了全部棋子的转移。"
       : playerName(result.nextPlayer) + "请走棋。";
+  changed();
   scheduleComputer();
 }
 
 // 选择己方棋子或将已选棋子移动到合法目标位置。
 function play(index: number): void {
-  if (computerTurn.value || winner.value !== null) return;
+  if (computerTurn.value || aiTurn.value || winner.value !== null) return;
   if (focusCell.value !== null && destinations.value.includes(index)) {
     applyMove(focusCell.value, index);
     return;
@@ -170,11 +169,42 @@ function reset(): void {
   focusCell.value = null;
   lastMove.value = null;
   notice.value = "";
+  changed();
 }
+// 连续跳跃的合法终点由引擎枚举，不让模型自行修改路径或棋盘。
+const { aiTurn, hintTargets, hintText, changed } = useBoardCompanion({
+  game: "checkers",
+  rules:
+    "双人中国跳棋，各10子。1金色、2绿色。单步相邻移动或连续跳跃，跳过任意棋子但不吃子。全部进入对侧营地获胜。棋位id是数组索引，q/r为轴坐标。",
+  sides: ["金色方", "绿色方"],
+  mode,
+  turn: () => player.value,
+  result: () =>
+    winner.value === null ? null : `${playerName(winner.value)}获胜`,
+  state: () => ({
+    board: board.value,
+    cells: CELLS,
+    homes: [PLAYER_ONE_HOME, PLAYER_TWO_HOME],
+    lastMove: lastMove.value,
+  }),
+  actions: () =>
+    getLegalMoves(board.value, player.value).map((m) => ({
+      id: `move:${m.from}:${m.to}`,
+      label: `棋位 ${m.from} (${CELLS[m.from]!.q},${CELLS[m.from]!.r}) → ${m.to} (${CELLS[m.to]!.q},${CELLS[m.to]!.r})`,
+      value: m,
+      targets: [m.from, m.to],
+    })),
+  apply: (m) => applyMove(m.from, m.to),
+  fallback: () => {
+    const m = chooseMove(board.value, player.value);
+    return m ? `move:${m.from}:${m.to}` : null;
+  },
+});
 </script>
 
 <template>
-  <BattleMode v-model="mode" @change="reset" />
+  <BattleMode v-model="mode" ai-enabled @change="reset" />
+  <AiBattleNote :mode="mode" :ai-turn="aiTurn" side="绿色方" :hint="hintText" />
   <div class="game-status">
     <strong aria-live="polite">{{ status }}</strong>
     <el-button @click="reset">重新开始</el-button>
@@ -187,7 +217,13 @@ function reset(): void {
     </span>
     <span :class="{ active: !winner && player === PLAYER_TWO }">
       <i class="checkers-piece green"></i>
-      {{ mode === "computer" ? "电脑 · 绿色方" : "绿色方" }}
+      {{
+        mode === "ai"
+          ? "AI · 绿色方"
+          : mode === "computer"
+            ? "电脑 · 绿色方"
+            : "绿色方"
+      }}
       <b>{{ counts.two }}</b>
     </span>
   </div>
@@ -212,6 +248,7 @@ function reset(): void {
         class="checkers-cell"
         :class="{
           selected: focusCell === cell.index,
+          'ai-hint': hintTargets.includes(cell.index),
           reachable: destinations.includes(cell.index),
           'home-one': cell.home === PLAYER_ONE,
           'home-two': cell.home === PLAYER_TWO,
@@ -219,9 +256,9 @@ function reset(): void {
           'has-piece': cell.piece !== 0,
         }"
         role="button"
-        :tabindex="winner === null && !computerTurn ? 0 : -1"
+        :tabindex="winner === null && !computerTurn && !aiTurn ? 0 : -1"
         :aria-label="cellLabel(cell.index)"
-        :aria-disabled="winner !== null || computerTurn"
+        :aria-disabled="winner !== null || computerTurn || aiTurn"
         @click="play(cell.index)"
         @keydown.enter.stop.prevent="play(cell.index)"
         @keydown.space.stop.prevent="play(cell.index)"
@@ -254,13 +291,18 @@ function reset(): void {
   </div>
   <p class="checkers-notice" role="status">
     {{
-      notice ||
-      "点击己方棋子，再点击圆点位置；可单步移动或连续跳过任意棋子。"
+      notice || "点击己方棋子，再点击圆点位置；可单步移动或连续跳过任意棋子。"
     }}
   </p>
   <p class="game-note">
     双方各 10 枚棋子 · 单步或连续跳跃 ·
-    {{ mode === "computer" ? "你执金色，电脑执绿色" : "本地双人" }}
+    {{
+      mode === "ai"
+        ? "你执金色，AI执绿色"
+        : mode === "computer"
+          ? "你执金色，电脑执绿色"
+          : "本地双人"
+    }}
   </p>
 </template>
 
@@ -291,7 +333,9 @@ function reset(): void {
 .checkers-piece {
   display: block;
   border-radius: 50%;
-  box-shadow: inset 0 2px 3px #ffffff99, 1px 3px 4px #162f3040;
+  box-shadow:
+    inset 0 2px 3px #ffffff99,
+    1px 3px 4px #162f3040;
 }
 .checkers-score .checkers-piece {
   width: 21px;
@@ -313,7 +357,9 @@ function reset(): void {
   overflow: hidden;
   border-radius: 25px;
   background: linear-gradient(145deg, #eff0e4, #e4e9dc);
-  box-shadow: 0 7px 18px #274b3020, inset 0 1px 2px #ffffffaa;
+  box-shadow:
+    0 7px 18px #274b3020,
+    inset 0 1px 2px #ffffffaa;
 }
 .checkers-svg {
   display: block;
@@ -334,7 +380,9 @@ function reset(): void {
   fill: #a9b9a2;
   stroke: #8da18a;
   stroke-width: 1.2;
-  transition: fill 120ms ease, stroke 120ms ease;
+  transition:
+    fill 120ms ease,
+    stroke 120ms ease;
 }
 .home-one .checkers-hole {
   fill: #ead8b9;
@@ -361,7 +409,9 @@ function reset(): void {
 .checkers-piece {
   stroke-width: 1.2;
   pointer-events: none;
-  transition: cx 150ms ease, cy 150ms ease;
+  transition:
+    cx 150ms ease,
+    cy 150ms ease;
 }
 .checkers-piece-shine {
   fill: #fff9e6a8;

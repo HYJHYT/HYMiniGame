@@ -31,7 +31,8 @@ async function readBody(req: IncomingMessage): Promise<unknown> {
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > 128_000)
+    // 中国跳棋等游戏的完整合法动作表可能较长，仍保留固定请求上限。
+    if (size > 512_000)
       throw new ProviderError(
         "BODY_TOO_LARGE",
         "请求内容过大，请缩短聊天记录。",
@@ -87,7 +88,7 @@ function validateMessages(value: unknown): WireMessage[] {
       !v ||
       !["user", "assistant", "tool"].includes(v.role) ||
       (typeof v.content !== "string" && v.content !== null) ||
-      (v.content?.length ?? 0) > 12_000
+      (v.content?.length ?? 0) > (v.role === "tool" ? 100_000 : 12_000)
     )
       throw new ProviderError("INVALID_MESSAGES", "聊天消息格式不合法。", 400);
     if (pending.size && v.role !== "tool")
@@ -279,7 +280,7 @@ export function createAiServer(transport = chat) {
             "强制调用的工具未开放。",
             400,
           );
-        if (JSON.stringify(body.context ?? null).length > 20_000)
+        if (JSON.stringify(body.context ?? null).length > 100_000)
           throw new ProviderError("INVALID_CONTEXT", "游戏上下文过大。", 400);
         input = {
           config,

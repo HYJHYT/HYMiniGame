@@ -2,6 +2,9 @@
 import { ref, computed } from "vue";
 import Board from "../../shared/Board.vue";
 import BattleMode from "../../shared/BattleMode.vue";
+import { useBoardCompanion, cellAction } from "../../ai/useBoardCompanion";
+import AiBattleNote from "../../ai/components/AiBattleNote.vue";
+
 import { useComputerTurn } from "../../shared/useComputerTurn";
 import { chooseGoMove } from "./ai";
 import { SIZE, place, group, score } from "./engine";
@@ -39,7 +42,7 @@ function computerMove(): void {
 }
 // 落子或在双方停一手后切换整块死子的标记。
 function play(i: number) {
-  if (computerTurn.value) return;
+  if (computerTurn.value || aiTurn.value) return;
   if (phase.value === "done") return;
   if (phase.value === "review") {
     if (!cells.value[i]) return;
@@ -47,6 +50,7 @@ function play(i: number) {
     marked.value = marked.value.includes(i)
       ? marked.value.filter((n) => !block.includes(n))
       : [...marked.value, ...block];
+    changed();
     return;
   }
   applyMove(i);
@@ -66,6 +70,7 @@ function applyMove(i: number): void {
   last.value = i;
   passes.value = 0;
   error.value = "";
+  changed();
   schedule();
 }
 // 连续停两手进入死子确认阶段，同时解除简单劫限制。
@@ -76,11 +81,12 @@ function applyPass() {
   passes.value++;
   error.value = "";
   if (passes.value === 2) phase.value = "review";
+  changed();
   schedule();
 }
 // 玩家不能代替电脑停手。
 function pass(): void {
-  if (!computerTurn.value) applyPass();
+  if (!computerTurn.value && !aiTurn.value) applyPass();
 }
 // 移除双方共同确认的死子后按面积计分。
 function finish() {
@@ -91,6 +97,7 @@ function finish() {
   cells.value = final;
   marked.value = [];
   phase.value = "done";
+  changed();
 }
 // 恢复对局以解决终局争议。
 function resume() {
@@ -98,6 +105,7 @@ function resume() {
   passes.value = 0;
   marked.value = [];
   error.value = "";
+  changed();
   schedule();
 }
 // 清空对局所有状态。
@@ -113,37 +121,82 @@ function reset() {
   result.value = "";
   marked.value = [];
   captures.value = [0, 0];
+  changed();
 }
+// 停一手与普通落子共用动作协议，死子确认和计分仍由玩家完成。
+const { aiTurn, hintTargets, hintText, changed } = useBoardCompanion({
+  game: "go",
+  rules:
+    "9路围棋，1黑先手、2白，白贴7.5目，面积计分。禁止自杀与简单劫；连续两次停手进入人工确认死子，之后计分或继续对局。",
+  sides: ["黑棋", "白棋"],
+  mode,
+  turn: () => player.value,
+  result: () => result.value || null,
+  canAct: () => phase.value === "play",
+  state: () => ({
+    size: SIZE,
+    board: cells.value,
+    previous: previous.value,
+    passes: passes.value,
+    captures: captures.value,
+    phase: phase.value,
+    markedDead: marked.value,
+    lastMove: last.value,
+  }),
+  actions: () => [
+    ...cells.value.flatMap((cell, i) =>
+      !cell && place(cells.value, i, player.value, previous.value).board
+        ? [cellAction(i, SIZE)]
+        : [],
+    ),
+    { id: "pass", label: "停一手", value: -1, targets: [] },
+  ],
+  apply: (i) => (i === -1 ? applyPass() : applyMove(i)),
+  fallback: () => {
+    const i = chooseGoMove(
+      cells.value,
+      player.value,
+      previous.value,
+      passes.value,
+    );
+    return i === null ? "pass" : cellAction(i, SIZE).id;
+  },
+});
 </script>
 <template>
-  <BattleMode v-model="mode" @change="reset" />
+  <BattleMode v-model="mode" ai-enabled @change="reset" />
+  <AiBattleNote :mode="mode" :ai-turn="aiTurn" side="白棋" :hint="hintText" />
   <div class="game-status">
     <strong aria-live="polite">{{
       result ||
       (phase === "review"
-        ? mode === "computer"
+        ? mode !== "local"
           ? "请确认死子，点击棋块标记"
           : "双方确认死子，点击棋块标记"
-        : computerTurn
-          ? "电脑思考中…"
-          : `轮到${player === 1 ? "黑棋" : "白棋"}落子`)
-    }}</strong
-    ><el-button @click="reset">重新开始</el-button>
+        : aiTurn
+          ? "轮到 AI 白棋…"
+          : computerTurn
+            ? "电脑思考中…"
+            : `轮到${player === 1 ? "黑棋" : "白棋"}落子`)
+    }}</strong><el-button @click="reset">重新开始</el-button>
   </div>
   <Board
     :cells="cells"
     :size="SIZE"
     :last="last"
-    :marked="marked"
-    :disabled="phase === 'done' || computerTurn"
+    :marked="phase === 'play' ? hintTargets.map(Number) : marked"
+    :disabled="phase === 'done' || computerTurn || aiTurn"
     @play="play"
   />
   <div class="game-actions">
-    <el-button v-if="phase === 'play'" :disabled="computerTurn" @click="pass"
+    <el-button
+      v-if="phase === 'play'"
+      :disabled="computerTurn || aiTurn"
+      @click="pass"
       >停一手 {{ passes ? "（已连续 1 次）" : "" }}</el-button
     ><template v-if="phase === 'review'"
       ><el-button type="primary" @click="finish">{{
-        mode === "computer" ? "确认死子，计分" : "双方同意，计分"
+        mode !== "local" ? "确认死子，计分" : "双方同意，计分"
       }}</el-button
       ><el-button @click="resume">继续对局</el-button></template
     >

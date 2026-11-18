@@ -47,6 +47,7 @@ const canHelp = computed(
   () =>
     !!gameState.value &&
     !gameState.value.result &&
+    gameState.value.canAct !== false &&
     (gameState.value.mode === "local" ||
       gameState.value.turn === gameState.value.userSide),
 );
@@ -240,8 +241,11 @@ onUnmounted(() => window.removeEventListener("resize", constrain));
       <p class="connection-status" role="status">{{ connectionStatus }}</p>
       <div class="settings-actions">
         <button class="primary" type="submit" :disabled="testing">
-          {{ testing ? "测试中…" : "测试连接并使用" }}</button
-        ><button type="button" @click="clearKey">清除 Key</button
+          {{ testing ? "测试中…" : "测试连接并使用" }}</button><button
+          type="button"
+          @click="clearKey"
+        >
+          清除 Key</button
         ><button type="button" @click="settingsOpen = false">返回聊天</button>
       </div>
     </form>
@@ -283,7 +287,8 @@ onUnmounted(() => window.removeEventListener("resize", constrain));
         ><button
           v-if="
             gameState?.mode === 'ai' &&
-            gameState.turn === 2 &&
+            gameState.turn === gameState.opponentSide &&
+            gameState.canAct !== false &&
             !gameState.result
           "
           :disabled="busy"
@@ -309,8 +314,8 @@ onUnmounted(() => window.removeEventListener("resize", constrain));
             ready
               ? `${connection.model} · ${connection.toolsEnabled ? "工具已启用" : "仅聊天"}`
               : "请先在设置中测试连接"
-          }}</span
-          ><button v-if="busy" type="button" @click="stopReply">停止</button
+          }}</span><button v-if="busy" type="button" @click="stopReply">
+            停止</button
           ><button class="primary" type="submit" :disabled="!text.trim()">
             发送
           </button>

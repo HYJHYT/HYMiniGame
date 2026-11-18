@@ -125,7 +125,7 @@ export function registerGame(
   stopReply();
   session.gameAdapter.value = adapter;
   bumpGameVersion(false);
-  session.addEntry("notice", "已连接五子棋，可请求提示或代走一步。");
+  session.addEntry("notice", "已连接当前棋局，可请求提示或代走一步。");
   return () => {
     if (session.gameAdapter.value === adapter) {
       stopReply();
@@ -146,6 +146,7 @@ export function scheduleOpponent(): void {
     state.mode !== "ai" ||
     state.turn !== state.opponentSide ||
     state.result ||
+    state.canAct === false ||
     session.busy.value ||
     opponentVersion === state.version
   )
@@ -201,13 +202,15 @@ async function run(
   const initial = adapter?.snapshot();
   if (
     ["assist", "hint"].includes(purpose) &&
-    (!adapter || !initial || initial.result)
+    (!adapter || !initial || initial.result || initial.canAct === false)
   ) {
     session.addEntry(
       "notice",
       initial?.result
         ? "本局已结束，请重新开始后再求助。"
-        : "当前游戏暂未接入操作能力，可以继续聊天。",
+        : initial?.canAct === false
+          ? "当前阶段需要你手动确认，可以继续聊天。"
+          : "当前游戏暂未接入操作能力，可以继续聊天。",
     );
     return;
   }
@@ -277,6 +280,7 @@ async function run(
           messages: conversation,
           context: {
             game: adapter?.snapshot() ?? null,
+            legalActions: adapter?.legalActions() ?? [],
             activeGameName: session.activeGameName.value || "首页",
             purpose,
             instruction:
@@ -357,12 +361,14 @@ async function run(
           )
         ) {
           committed = true;
-          const a = JSON.parse(call.function.arguments);
+          const description =
+            (result.data as { description?: string } | undefined)
+              ?.description ?? "当前动作";
           session.addEntry(
             "notice",
             call.function.name === "show_hint"
-              ? `已高亮 ${a.action.row} 行 ${a.action.col} 列，未落子。`
-              : `${call.function.name === "play_user_move" ? "已代你" : "AI已"}落子：${a.row} 行 ${a.col} 列。`,
+              ? `建议：${description}，尚未执行。`
+              : `${call.function.name === "play_user_move" ? "已代你执行" : "AI已执行"}：${description}。`,
           );
           // 落子引起的版本变化属于本轮自己的提交，不再允许追加操作。
         }
